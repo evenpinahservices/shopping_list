@@ -2,7 +2,8 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { useMemoryDb } from '../lib/db.js';
 import { listItems, renameGroup, moveGroup, deleteGroup, moveItemToGroup, addItem } from '../lib/store.js';
-import { addFeedback, listFeedback, getAudio, deleteFeedback, transcribeAudio } from '../lib/feedback.js';
+import { addFeedback, listFeedback, getAudio, deleteFeedback, transcribeAudio, setFeedbackStatus } from '../lib/feedback.js';
+import { checkPasscode } from '../lib/http.js';
 import { homeGroups } from '../public/lists.js';
 
 process.env.ITEMS_FILE = new URL('./fixture-items.txt', import.meta.url).pathname;
@@ -74,4 +75,21 @@ test('feedback: transcription failure still saves the note', async () => {
   assert.equal(list[0].text, 'Add a dark mode', 'newest first');
   await deleteFeedback(typed.id);
   assert.equal((await listFeedback()).length, 2);
+});
+
+test('feedback: status changes for the report task', async () => {
+  const fresh = await listFeedback('new');
+  assert.ok(fresh.length >= 1);
+  const updated = await setFeedbackStatus(fresh.map((n) => n.id), 'reported');
+  assert.ok(updated.every((n) => n.status === 'reported'));
+  assert.equal((await listFeedback('new')).length, 0);
+  await assert.rejects(setFeedbackStatus([1], 'lost'), /status must be/);
+});
+
+test('passcode accepted as x-passcode or Bearer token', () => {
+  process.env.HOUSEHOLD_PASSCODE = 'secret';
+  checkPasscode({ headers: { 'x-passcode': 'secret' } });
+  checkPasscode({ headers: { authorization: 'Bearer secret' } });
+  assert.throws(() => checkPasscode({ headers: { authorization: 'Bearer nope' } }), /Wrong passcode/);
+  assert.throws(() => checkPasscode({ headers: {} }), /Wrong passcode/);
 });

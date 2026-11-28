@@ -1,8 +1,10 @@
-import { listFeedback, getAudio, addFeedback, deleteFeedback } from '../lib/feedback.js';
+import { listFeedback, getAudio, addFeedback, deleteFeedback, setFeedbackStatus } from '../lib/feedback.js';
 import { endpoint, readBody, send } from '../lib/http.js';
 
 //   GET    /api/feedback            -> { notes }   (latest 50, without audio)
+//   GET    /api/feedback?status=new -> { notes }   (all notes with that status, oldest first)
 //   GET    /api/feedback?audio=12   -> the recording (audio bytes)
+//   PATCH  /api/feedback            { ids: [..], status: 'reported' | 'done' | 'new' } -> { notes }
 //   POST   /api/feedback            { audio?: base64, mime?, text?, author? } -> { note }
 //   DELETE /api/feedback?id=12      -> { ok }
 export default endpoint(async (req, res, url) => {
@@ -16,7 +18,11 @@ export default endpoint(async (req, res, url) => {
         res.setHeader('Cache-Control', 'private, max-age=86400');
         return res.end(audio);
       }
-      return send(res, 200, { notes: await listFeedback() });
+      return send(res, 200, { notes: await listFeedback(url.searchParams.get('status') || undefined) });
+    }
+    case 'PATCH': {
+      const { ids, status } = await readBody(req);
+      return send(res, 200, { notes: await setFeedbackStatus(ids, status) });
     }
     case 'POST':
       return send(res, 201, { note: await addFeedback(await readBody(req)) });
