@@ -1,0 +1,381 @@
+import { homeGroups, shoppingSections, urgentItems } from './lists.js';
+import { normalizeIsraeliNumber, urgentMessage, smsLink } from './sms.js';
+
+const POLL_MS = 4000;
+const $ = (sel) => document.querySelector(sel);
+
+const state = {
+  items: [],
+  aisles: [],
+  view: 'items',
+  search: '',
+  editMode: false,
+  passcode: localStorage.getItem('passcode') || '',
+  inFlight: 0, // requests we're waiting on
+  changeSeq: 0, // bumps on every local change, so a stale poll can't overwrite it
+};
+
+// ---------- API ----------
+
+async function api(method, body, query = '') {
+  const res = await fetch(`/api/items${query}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'x-passcode': state.passcode },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    lock('Wrong passcode');
+    throw new Error('Wrong passcode');
+  }
+  if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+  return data;
+}
+
+async function refresh() {
+  if (!state.passcode || state.inFlight) return;
+  const seq = state.changeSeq;
+  try {
+    const data = await api('GET');
+    if (seq !== state.changeSeq || state.inFlight) return; // a local change happened meanwhile
+    state.aisles = data.aisles;
+    if (JSON.stringify(data.items) !== JSON.stringify(state.items)) {
+      state.items = data.items;
+      render();
+    }
+    showApp();
+  } catch (e) {
+    if (e.message !== 'Wrong passcode') toast('Offline? Couldn’t refresh');
+  }
+}
+
+// Apply a change locally right away, then save it. On failure, reload from the server.
+async function change(ids, patch) {
+  ids = [].concat(ids);
+  state.changeSeq++;
+  for (const it of state.items) {
+    if (!ids.includes(it.id)) continue;
+    if (patch.red === true && !it.red) it.redAddedAt = new Date().toISOString();
+    if (patch.red === false) it.redAddedAt = null;
+    if (patch.yellow === false) it.bought = false;
+    Object.assign(it, patch);
+  }
+  render();
+  await send(async () => {
+    const { items } = await api('PATCH', { ids, ...patch });
+    merge(items);
+  });
+}
+
+async function send(fn) {
+  state.inFlight++;
+  try {
+    await fn();
+  } catch (e) {
+    toast(e.message || 'Couldn’t save, please try again');
+    state.inFlight--;
+    state.changeSeq++;
+    return refresh();
+  }
+  state.inFlight--;
+}
+
+function merge(updated) {
+  for (const u of updated) {
+    const i = state.items.findIndex((x) => x.id === u.id);
+    if (i >= 0) state.items[i] = u;
+    else state.items.push(u);
+  }
+  render();
+}
+
+// ---------- Rendering ----------
+
+const esc = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+function render() {
+  renderItems();
+  renderShopping();
+  renderUrgent();
+  renderBadges();
+}
+
+function renderItems() {
+  const q = state.search.trim().toLowerCase();
+  const groups = homeGroups(state.items)
+    .map((g) => ({ ...g, items: q ? g.items.filter((i) => i.name.toLowerCase().includes(q)) : g.items }))
+    .filter((g) => g.items.length || (state.editMode && !q));
+
+  $('#items-list').innerHTML =
+    groups
+      .map(
+        (g) => `
+      <div class="group">
+        <h2 dir="auto">${esc(g.name)}</h2>
+        <div class="rows">
+          ${g.items.map(itemRow).join('')}
+          ${state.editMode ? `<button class="add-row" data-add="${esc(g.name)}">+ Add item to ${esc(g.name)}</button>` : ''}
+        </div>
+      </div>`,
+      )
+      .join('') +
+    (state.editMode && !q ? `<div class="group"><div class="rows" style="margin-top:1rem"><button class="add-row" data-add="">+ Add item to a new group</button></div></div>` : '') +
+    (!groups.length ? `<p class="empty">${q ? 'No items match.' : 'No items yet.'}</p>` : '');
+}
+
+function itemRow(it) {
+  const n = esc(it.name);
+  return `
+    <div class="row${state.editMode ? ' tappable' : ''}" data-id="${it.id}" ${state.editMode ? 'data-edit="1"' : ''}>
+      <span class="name"><span class="label" dir="auto">${n}</span>${state.editMode ? `<span class="sub">${esc(it.aisle)} · tap to edit</span>` : ''}</span>
+      <input type="checkbox" class="box yellow" data-flag="yellow" ${it.yellow ? 'checked' : ''} aria-label="Shopping list: ${n}" />
+      <input type="checkbox" class="box red" data-flag="red" ${it.red ? 'checked' : ''} aria-label="Urgent: ${n}" />
+    </div>`;
+}
+
+function renderShopping() {
+  const sections = shoppingSections(state.items, state.aisles);
+  const all = sections.flatMap((s) => s.items);
+  const inTrolley = all.filter((i) => i.bought).length;
+  $('#shop-total').textContent = all.length ? `${all.length} items${inTrolley ? ` · ${inTrolley} in trolley` : ''}` : '';
+  $('#finish-shop').disabled = !inTrolley;
+  $('#finish-shop').textContent = inTrolley ? `Finish shop (${inTrolley})` : 'Finish shop';
+  $('#shopping-list').innerHTML = sections.length
+    ? sections
+        .map(
+          (s) => `
+      <div class="section">
+        <h2><span>${esc(s.aisle)}</span><span>${s.items.length}</span></h2>
+        <div class="rows">
+          ${s.items
+            .map(
+              (it) => `
+            <div class="row tappable${it.bought ? ' done' : ''}" data-id="${it.id}" data-bought="1" role="button" aria-pressed="${it.bought}">
+              <span class="tick"></span><span class="name"><span class="label" dir="auto">${esc(it.name)}</span><span class="sub" dir="auto">${esc(it.homeGroup)}</span></span>
+            </div>`,
+            )
+            .join('')}
+        </div>
+      </div>`,
+        )
+        .join('')
+    : `<p class="empty">Nothing on the shopping list.<br/>Tick the yellow boxes on Items to add things.</p>`;
+}
+
+function renderUrgent() {
+  const list = urgentItems(state.items);
+  $('#urgent-total').textContent = list.length ? `${list.length} items` : '';
+  $('#urgent-list').innerHTML = list.length
+    ? `<div class="rows" style="margin-top:.4rem">${list
+        .map(
+          (it) => `
+        <div class="row" data-id="${it.id}">
+          <span class="name"><span class="label" dir="auto">${esc(it.name)}</span><span class="sub" dir="auto">${esc(it.homeGroup)}</span></span>
+          <button class="btn bought" data-unred="1">Bought ✓</button>
+        </div>`,
+        )
+        .join('')}</div>`
+    : `<p class="empty">Nothing urgent.<br/>Tick the red boxes on Items for things needed ASAP.</p>`;
+  $('#sms-form').hidden = !list.length;
+}
+
+function renderBadges() {
+  const y = state.items.filter((i) => i.yellow).length;
+  const r = state.items.filter((i) => i.red).length;
+  const by = $('#badge-shopping');
+  const br = $('#badge-urgent');
+  by.textContent = y;
+  by.hidden = !y;
+  br.textContent = r;
+  br.hidden = !r;
+}
+
+function setView(view) {
+  state.view = view;
+  for (const v of ['items', 'shopping', 'urgent']) $(`#view-${v}`).hidden = v !== view;
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  window.scrollTo(0, 0);
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 2500);
+}
+
+// ---------- Passcode ----------
+
+function lock(message = '') {
+  state.passcode = '';
+  localStorage.removeItem('passcode');
+  $('#app').hidden = true;
+  $('#lock').hidden = false;
+  $('#lock-error').textContent = message;
+  $('#passcode').focus();
+}
+
+function showApp() {
+  $('#lock').hidden = true;
+  $('#app').hidden = false;
+}
+
+$('#lock-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  state.passcode = $('#passcode').value.trim();
+  localStorage.setItem('passcode', state.passcode);
+  $('#lock-error').textContent = '';
+  await refresh();
+});
+
+// ---------- Events ----------
+
+document.querySelector('.tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-view]');
+  if (b) setView(b.dataset.view);
+});
+
+$('#search').addEventListener('input', (e) => {
+  state.search = e.target.value;
+  renderItems();
+});
+
+$('#edit-toggle').addEventListener('click', () => {
+  state.editMode = !state.editMode;
+  $('#edit-toggle').setAttribute('aria-pressed', state.editMode);
+  $('#edit-toggle').textContent = state.editMode ? 'Done' : 'Edit';
+  renderItems();
+});
+
+$('#items-list').addEventListener('click', (e) => {
+  const box = e.target.closest('input[data-flag]');
+  const row = e.target.closest('.row');
+  if (box) {
+    change(Number(row.dataset.id), { [box.dataset.flag]: box.checked });
+    return;
+  }
+  const add = e.target.closest('[data-add]');
+  if (add) return openDialog(null, add.dataset.add);
+  if (row?.dataset.edit) openDialog(state.items.find((i) => i.id === Number(row.dataset.id)));
+});
+
+$('#shopping-list').addEventListener('click', (e) => {
+  const row = e.target.closest('[data-bought]');
+  if (!row) return;
+  const it = state.items.find((i) => i.id === Number(row.dataset.id));
+  change(it.id, { bought: !it.bought });
+});
+
+$('#finish-shop').addEventListener('click', () => {
+  const done = state.items.filter((i) => i.yellow && i.bought);
+  if (!done.length) return;
+  if (!confirm(`Finish shop?\n\n${done.length} ticked item(s) will be removed from the shopping list.`)) return;
+  change(
+    done.map((i) => i.id),
+    { yellow: false },
+  );
+  toast('Shop finished 🎉');
+});
+
+$('#urgent-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-unred]');
+  if (b) change(Number(b.closest('.row').dataset.id), { red: false });
+});
+
+// SMS
+$('#sms-number').value = localStorage.getItem('smsNumber') || '';
+$('#sms-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const number = normalizeIsraeliNumber($('#sms-number').value);
+  if (!number) {
+    $('#sms-error').textContent = 'Enter a number like 054-1234567 or +972 54-1234567';
+    return;
+  }
+  $('#sms-error').textContent = '';
+  localStorage.setItem('smsNumber', $('#sms-number').value.trim());
+  const href = smsLink(number, urgentMessage(urgentItems(state.items)));
+  window.lastSmsLink = href; // handy for testing
+  window.location.href = href;
+});
+
+// ---------- Add / edit dialog ----------
+
+const dlg = $('#item-dialog');
+let editing = null; // item being edited, or null when adding
+
+function openDialog(item, group = '') {
+  editing = item;
+  $('#item-dialog-title').textContent = item ? 'Edit item' : 'Add item';
+  $('#f-name').value = item?.name ?? '';
+  $('#f-aisle').innerHTML =
+    (item ? '' : '<option value="">Guess automatically</option>') +
+    state.aisles.map((a) => `<option ${item?.aisle === a ? 'selected' : ''}>${esc(a)}</option>`).join('');
+  // Group only chosen when adding (moving items between groups would change Simcha's order).
+  $('#f-group-wrap').hidden = !!item;
+  const groups = homeGroups(state.items).map((g) => g.name);
+  $('#f-group').innerHTML =
+    groups.map((g) => `<option ${g === group ? 'selected' : ''}>${esc(g)}</option>`).join('') +
+    `<option value="__new" ${group === '' ? 'selected' : ''}>New group…</option>`;
+  $('#f-newgroup').value = '';
+  $('#f-newgroup-wrap').hidden = !!item || $('#f-group').value !== '__new';
+  $('#f-delete').hidden = !item;
+  dlg.showModal();
+  if (!item) $('#f-name').focus();
+}
+
+$('#f-group').addEventListener('change', () => {
+  $('#f-newgroup-wrap').hidden = $('#f-group').value !== '__new';
+});
+$('#f-cancel').addEventListener('click', () => dlg.close());
+
+$('#item-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('#f-name').value.trim();
+  if (!name) return;
+  const aisle = $('#f-aisle').value;
+  if (editing) {
+    const patch = {};
+    if (name !== editing.name) patch.name = name;
+    if (aisle !== editing.aisle) patch.aisle = aisle;
+    dlg.close();
+    if (Object.keys(patch).length) change(editing.id, patch);
+  } else {
+    const homeGroup = $('#f-group').value === '__new' ? $('#f-newgroup').value.trim() : $('#f-group').value;
+    if (!homeGroup) return $('#f-newgroup').focus();
+    dlg.close();
+    state.changeSeq++;
+    await send(async () => {
+      const { item } = await api('POST', { name, homeGroup, aisle: aisle || undefined });
+      merge([item]);
+      toast(`Added “${item.name}” (${item.aisle})`);
+    });
+  }
+});
+
+$('#f-delete').addEventListener('click', async () => {
+  if (!editing || !confirm(`Delete “${editing.name}” from the list?`)) return;
+  const id = editing.id;
+  dlg.close();
+  state.changeSeq++;
+  state.items = state.items.filter((i) => i.id !== id);
+  render();
+  await send(() => api('DELETE', null, `?id=${id}`));
+});
+
+// ---------- Sync ----------
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refresh();
+});
+window.addEventListener('focus', refresh);
+setInterval(() => {
+  if (document.visibilityState === 'visible') refresh();
+}, POLL_MS);
+
+if (state.passcode) refresh();
+else lock();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

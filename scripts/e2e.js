@@ -1,0 +1,153 @@
+// End-to-end check in a real browser: two "phones" sharing one fresh database.
+//   npm run test:e2e
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+const PORT = 3456;
+const URL = `http://localhost:${PORT}`;
+const server = spawn('node', ['scripts/dev-server.js'], {
+  env: { ...process.env, PORT, LOCAL_DB_DIR: 'memory://', HOUSEHOLD_PASSCODE: 'test-pass', ITEMS_FILE: 'test/fixture-items.txt' },
+  stdio: ['ignore', 'pipe', 'inherit'],
+});
+await new Promise((r) => server.stdout.once('data', r));
+
+const browser = await chromium.launch();
+const shots = process.env.SHOTS_DIR;
+const step = (m) => console.log('✓', m);
+try {
+  const iphone = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
+  const android = await (await browser.newContext({ ...devices['Pixel 7'] })).newPage();
+  for (const p of [iphone, android]) p.on('pageerror', (e) => { throw e; });
+
+  const row = (p, name) => p.locator('#items-list .row', { has: p.locator('.label', { hasText: new RegExp(`^${name}$`) }) });
+  const itemOrder = (p) => p.locator('#items-list .row .label').allTextContents();
+
+  // Passcode
+  await iphone.goto(URL);
+  await iphone.fill('#passcode', 'wrong');
+  await iphone.click('#lock-form button');
+  await iphone.locator('#lock-error', { hasText: 'Wrong passcode' }).waitFor();
+  await iphone.fill('#passcode', 'test-pass');
+  await iphone.click('#lock-form button');
+  await iphone.locator('#items-list .row').first().waitFor();
+  step('passcode lock works');
+
+  const original = await itemOrder(iphone);
+  assert.ok(original.length > 10);
+
+  // Tick both boxes on one item
+  await row(iphone, 'Milk').locator('.box.yellow').click();
+  await row(iphone, 'Milk').locator('.box.red').click();
+  assert.equal(await row(iphone, 'Milk').locator('.box.yellow').isChecked(), true);
+  assert.equal(await row(iphone, 'Milk').locator('.box.red').isChecked(), true);
+  step('both boxes ticked on Milk');
+
+  for (const n of ['Nappies', 'Bread']) await row(iphone, n).locator('.box.red').click();
+  for (const n of ['Canned tuna', 'Tomatoes', 'Frozen peas', 'Orange juice', 'Cornflakes', 'Chicken breast', 'Bamba', 'Bread'])
+    await row(iphone, n).locator('.box.yellow').click();
+  assert.deepEqual(await itemOrder(iphone), original);
+  step('Item List order unchanged after ticking');
+
+  // Search
+  await iphone.fill('#search', 'chick');
+  assert.deepEqual(await itemOrder(iphone), ['Chicken breast', 'Chickpeas (can)']);
+  await iphone.fill('#search', '');
+  step('search filters');
+
+  // Second phone sees it
+  await android.goto(URL);
+  await android.fill('#passcode', 'test-pass');
+  await android.click('#lock-form button');
+  await row(android, 'Milk').locator('.box.yellow:checked').waitFor();
+  assert.equal(await android.textContent('#badge-shopping'), '9');
+  assert.equal(await android.textContent('#badge-urgent'), '3');
+  step('second phone sees the same ticks and badges');
+
+  // Shopping list section order
+  await android.click('.tabs [data-view=shopping]');
+  const sections = await android.locator('#shopping-list .section h2 span:first-child').allTextContents();
+  assert.deepEqual(sections, ['Fruit & Vegetables', 'Drinks', 'Bread & Bakery', 'Meat, Chicken & Fish',
+    'Frozen Vegetables & Fruit', 'Dairy & Eggs', 'Cereals', 'Snacks & Sweets', 'Canned Goods']);
+  step('shopping sections in walking order');
+  if (shots) await android.screenshot({ path: `${shots}/shopping.png` });
+
+  // Strike through in the trolley, then Finish shop
+  for (const n of ['Milk', 'Tomatoes']) await android.locator('#shopping-list .row', { hasText: n }).click();
+  assert.equal(await android.locator('#shopping-list .row.done').count(), 2);
+  android.once('dialog', (d) => d.accept());
+  await android.click('#finish-shop');
+  await android.waitForFunction(() => document.querySelectorAll('#shopping-list .row').length === 7);
+  assert.equal(await android.textContent('#badge-shopping'), '7');
+  step('Finish shop removes only struck-through items');
+
+  // iPhone picks it up via polling, Milk still urgent
+  await iphone.waitForFunction(() => document.querySelector('#badge-shopping').textContent === '7', null, { timeout: 8000 });
+  assert.equal(await row(iphone, 'Milk').locator('.box.yellow').isChecked(), false);
+  assert.equal(await row(iphone, 'Milk').locator('.box.red').isChecked(), true);
+  assert.deepEqual(await itemOrder(iphone), original);
+  step('other phone syncs by polling; Milk still red; order unchanged');
+  if (shots) await iphone.screenshot({ path: `${shots}/items.png` });
+
+  // Urgent list order + Bought + SMS
+  await iphone.click('.tabs [data-view=urgent]');
+  const urgentNames = () => iphone.locator('#urgent-list .label').allTextContents();
+  assert.deepEqual(await urgentNames(), ['Milk', 'Nappies', 'Bread']);
+  step('urgent list oldest first');
+
+  await iphone.fill('#sms-number', '12');
+  await iphone.click('#sms-form button');
+  await iphone.locator('#sms-error', { hasText: 'Enter a number' }).waitFor();
+  await iphone.fill('#sms-number', '054-1234567');
+  await iphone.click('#sms-form button');
+  const iosLink = await iphone.evaluate(() => window.lastSmsLink);
+  assert.equal(iosLink, 'sms:+972541234567&body=' + encodeURIComponent('Urgent shopping:\n- Milk\n- Nappies\n- Bread'));
+  step(`iPhone SMS link: ${iosLink}`);
+  if (shots) await iphone.screenshot({ path: `${shots}/urgent.png` });
+
+  await iphone.locator('#urgent-list .row', { hasText: 'Nappies' }).locator('[data-unred]').click();
+  assert.deepEqual(await urgentNames(), ['Milk', 'Bread']);
+  step('Bought removes from urgent list');
+
+  await iphone.reload();
+  await iphone.click('.tabs [data-view=urgent]');
+  assert.equal(await iphone.inputValue('#sms-number'), '054-1234567');
+  step('last SMS number remembered; passcode remembered after reload');
+
+  await android.click('.tabs [data-view=urgent]');
+  await android.waitForFunction(() => document.querySelectorAll('#urgent-list .row').length === 2, null, { timeout: 8000 });
+  await android.fill('#sms-number', '+972 54-123-4567');
+  await android.click('#sms-form button');
+  const androidLink = await android.evaluate(() => window.lastSmsLink);
+  assert.ok(androidLink.startsWith('sms:+972541234567?body=Urgent'), androidLink);
+  step(`Android SMS link: ${androidLink}`);
+
+  // Edit mode: add, change aisle, delete
+  await iphone.click('.tabs [data-view=items]');
+  await iphone.click('#edit-toggle');
+  await iphone.click('[data-add="Breakfast"]');
+  await iphone.fill('#f-name', 'Granola');
+  await iphone.click('#item-form button[type=submit]');
+  await row(iphone, 'Granola').waitFor();
+  const withGranola = await itemOrder(iphone);
+  assert.equal(withGranola[withGranola.indexOf('Granola') - 1], 'יוגורט', 'added at end of its group');
+  await row(iphone, 'Granola').click();
+  await iphone.selectOption('#f-aisle', 'Pantry');
+  await iphone.fill('#f-name', 'Granola bars');
+  await iphone.click('#item-form button[type=submit]');
+  await row(iphone, 'Granola bars').locator('.sub', { hasText: 'Pantry' }).waitFor();
+  if (shots) await iphone.screenshot({ path: `${shots}/edit.png` });
+  await row(iphone, 'Granola bars').click();
+  iphone.once('dialog', (d) => d.accept());
+  await iphone.click('#f-delete');
+  await iphone.waitForFunction(() => ![...document.querySelectorAll('#items-list .label')].some((n) => n.textContent.startsWith('Granola')));
+  await iphone.click('#edit-toggle');
+  assert.deepEqual(await itemOrder(iphone), original);
+  step('add / rename / change aisle / delete keep the order');
+
+  console.log('\nAll end-to-end checks passed.');
+} finally {
+  await browser.close();
+  server.kill();
+}

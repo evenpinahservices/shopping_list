@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f6f7f4" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Shopping" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Shopping</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Passcode screen -->
+  <section id="lock" hidden>
+    <form id="lock-form">
+      <h1>🛒 Shopping</h1>
+      <label for="passcode">Household passcode</label>
+      <input id="passcode" type="password" inputmode="numeric" autocomplete="current-password" required />
+      <p id="lock-error" class="error" role="alert"></p>
+      <button type="submit" class="btn primary">Open</button>
+    </form>
+  </section>
+
+  <main id="app" hidden>
+    <!-- Screen 1: Items -->
+    <section id="view-items" class="view">
+      <header class="bar">
+        <h1>Items</h1>
+        <button id="edit-toggle" class="btn small" aria-pressed="false">Edit</button>
+      </header>
+      <div class="search-wrap">
+        <input id="search" type="search" placeholder="Search items…" dir="auto" autocomplete="off" />
+      </div>
+      <div class="legend" aria-hidden="true"><span>Shop</span><span>Urgent</span></div>
+      <div id="items-list"></div>
+    </section>
+
+    <!-- Screen 2: Shopping -->
+    <section id="view-shopping" class="view" hidden>
+      <header class="bar">
+        <h1>Shopping</h1>
+        <span id="shop-total" class="muted"></span>
+      </header>
+      <div id="shopping-list"></div>
+      <div class="footer-action">
+        <button id="finish-shop" class="btn primary wide">Finish shop</button>
+      </div>
+    </section>
+
+    <!-- Screen 3: Urgent -->
+    <section id="view-urgent" class="view" hidden>
+      <header class="bar"><h1>Urgent</h1><span id="urgent-total" class="muted"></span></header>
+      <div id="urgent-list"></div>
+      <form id="sms-form" class="sms">
+        <label for="sms-number">Send urgent list by SMS</label>
+        <div class="sms-row">
+          <input id="sms-number" type="tel" inputmode="tel" placeholder="05X-XXXXXXX" autocomplete="tel" />
+          <button type="submit" class="btn primary">Send</button>
+        </div>
+        <p id="sms-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <nav class="tabs">
+      <button data-view="items" class="active">Items</button>
+      <button data-view="shopping">Shopping <span class="badge" id="badge-shopping" hidden></span></button>
+      <button data-view="urgent">Urgent <span class="badge red" id="badge-urgent" hidden></span></button>
+    </nav>
+    <div id="toast" role="status" hidden></div>
+  </main>
+
+  <!-- Add / edit item -->
+  <dialog id="item-dialog">
+    <form id="item-form" method="dialog">
+      <h2 id="item-dialog-title">Edit item</h2>
+      <label>Name <input id="f-name" dir="auto" required maxlength="200" /></label>
+      <label id="f-group-wrap">Group
+        <select id="f-group"></select>
+      </label>
+      <label id="f-newgroup-wrap" hidden>New group name <input id="f-newgroup" dir="auto" /></label>
+      <label>Supermarket section <select id="f-aisle"></select></label>
+      <div class="dialog-actions">
+        <button type="button" id="f-delete" class="btn danger">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="f-cancel" class="btn">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

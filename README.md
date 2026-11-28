@@ -1,0 +1,47 @@
+# 🛒 Household Shopping List
+
+A simple, mobile-first shopping list for two phones. Plain HTML/JS frontend, one Vercel API function, and Neon Postgres.
+
+- **Items**: Simcha's list in her exact order. A yellow box adds an item to the next shop and a red box marks it urgent.
+- **Shopping**: yellow items grouped by supermarket section, in the order we walk through the shop. Tap an item to strike it through, then **Finish shop** clears the struck-through items.
+- **Urgent**: red items, oldest first. Tap **Bought** when done. You can also send the list by SMS using the phone's own messaging app.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `items.txt` | The master list. Used **once** to fill an empty database. After that, edit items in the app (Items → Edit). |
+| `lib/aisles.js` | Supermarket sections (walking order) and the keyword rules for guessing an item's section. |
+| `lib/parse.js` | Reads `items.txt`. A line starting with `•` is a heading; every other line is an item. |
+| `lib/store.js` | Database queries (create the table, seed, list, update, add, delete). |
+| `api/items.js` | The only API endpoint, protected by the household passcode. |
+| `public/` | The app: `index.html`, `app.js`, `style.css`, PWA manifest, service worker and icons. |
+
+## Run locally
+
+```bash
+npm install
+npm run dev        # http://localhost:3000, passcode 1234, data stored in ./.local-db
+npm test           # unit tests (in-memory Postgres)
+npm run test:e2e   # browser test with two "phones" (needs Playwright)
+npm run aisles     # print every item in items.txt with its guessed section
+```
+
+Locally the app uses PGlite (Postgres running in-process), so no database setup is needed.
+To start over from `items.txt`, delete the `.local-db` folder.
+
+## Deploy (Vercel + Neon, free tiers)
+
+1. **Neon**: create a project at neon.tech and copy its connection string (`postgresql://…`).
+2. **Vercel**: at vercel.com → Add New → Project, import this GitHub repo, and keep the defaults (Framework: *Other*, no build command).
+3. In the Vercel project → Settings → Environment Variables, add:
+   - `DATABASE_URL`: the Neon connection string
+   - `HOUSEHOLD_PASSCODE`: the passcode you'll both type once on your phones
+4. Redeploy. The first time the app is opened, it creates the table and loads `items.txt`.
+5. On each phone, open the site and add it to the home screen. On iPhone: Safari → Share → *Add to Home Screen*. On Android: Chrome → ⋮ → *Install app*.
+
+## Changing things
+
+- **Supermarket sections**: edit `AISLES` in `lib/aisles.js` (the order there is the walking order).
+- **Moving an item to a different section**: in the app, Items → Edit → tap the item.
+- **Reloading `items.txt` into a live database**: run `DELETE FROM items; DELETE FROM meta;` in the Neon SQL editor, then open the app. ⚠️ This clears all ticks.
