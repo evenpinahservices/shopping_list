@@ -136,10 +136,10 @@ function itemRow(it) {
   return `
     <div class="row" data-id="${it.id}">
       ${check('yellow', 'yellow', it.yellow, `Shopping list: ${n}`)}
+      ${check('red', 'red', it.red, `Urgent: ${n}`)}
       <span class="name${state.editMode ? ' tappable' : ''}" ${state.editMode ? 'data-edit="1"' : ''}>
         <span class="label" dir="auto">${n}</span>${state.editMode ? `<span class="sub">${esc(it.aisle)} · tap to edit</span>` : ''}
       </span>
-      ${check('red', 'red', it.red, `Urgent: ${n}`)}
     </div>`;
 }
 

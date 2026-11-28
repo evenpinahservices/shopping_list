@@ -8,7 +8,7 @@
   --fill: rgba(118, 118, 128, 0.12); /* iOS search field / input grey */
   --yellow: #f5b400; /* Notes checkbox yellow */
   --yellow-text: #e0a100; /* Notes "Done" yellow */
-  --red: #ff3b30; /* iOS red */
+  --red: #860000; /* deep red */
   --circle-off: #c7c7cc;
   --tab-h: 56px;
   font-size: 17px;
@@ -55,11 +55,11 @@ input, select {
 input::placeholder { color: var(--muted); }
 input:focus, select:focus { outline: none; box-shadow: 0 0 0 2px rgba(245, 180, 0, 0.45); }
 
-.legend { display: flex; justify-content: space-between; padding: 4px 22px 0; font-size: 13px; color: var(--muted); }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-.dot.yellow { background: var(--yellow); }
-.dot.red { background: var(--red); }
+/* Column labels sitting exactly above the two circles */
+.legend { display: flex; padding: 6px 8px 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.legend span { width: 48px; text-align: center; }
+.legend span:first-child { color: var(--yellow-text); }
+.legend span:last-child { color: var(--red); }
 
 /* ---------- Lists ---------- */
 .group h2, .section h2, .sms h2 {
@@ -85,7 +85,7 @@ input:focus, select:focus { outline: none; box-shadow: 0 0 0 2px rgba(245, 180, 
   border: 1.5px solid var(--circle-off); background: transparent;
   transition: background-color 0.15s, border-color 0.15s;
 }
-.check.red .circle { border-color: rgba(255, 59, 48, 0.55); }
+.check.red .circle { border-color: rgba(134, 0, 0, 0.5); }
 .check input:checked + .circle, .circle.on {
   border-color: var(--yellow); background-color: var(--yellow);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.5 12.5l3.6 3.6 7.4-8' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
