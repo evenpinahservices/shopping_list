@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { useMemoryDb } from '../lib/db.js';
 import { listItems, renameGroup, moveGroup, deleteGroup, moveItemToGroup, addItem } from '../lib/store.js';
 import { addFeedback, listFeedback, getAudio, deleteFeedback, transcribeAudio, setFeedbackStatus } from '../lib/feedback.js';
-import { checkPasscode } from '../lib/http.js';
+import { checkPasscode, hasReportToken } from '../lib/http.js';
+import feedbackHandler from '../api/feedback.js';
+import itemsHandler from '../api/items.js';
 import { homeGroups } from '../public/lists.js';
 
 process.env.ITEMS_FILE = new URL('./fixture-items.txt', import.meta.url).pathname;
@@ -92,4 +94,24 @@ test('passcode accepted as x-passcode or Bearer token', () => {
   checkPasscode({ headers: { authorization: 'Bearer secret' } });
   assert.throws(() => checkPasscode({ headers: { authorization: 'Bearer nope' } }), /Wrong passcode/);
   assert.throws(() => checkPasscode({ headers: {} }), /No passcode sent/);
+});
+
+async function call(handler, method, url, headers = {}) {
+  const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(b) { this.body = b; } };
+  await handler({ method, url, headers, body: {} }, res);
+  return { status: res.statusCode, body: JSON.parse(res.body || '{}') };
+}
+
+test('report token only unlocks reading/marking feedback', async () => {
+  process.env.HOUSEHOLD_PASSCODE = 'secret';
+  process.env.REPORT_TOKEN = 'rt-123';
+  const t = { 'x-report-token': 'rt-123' };
+  assert.ok(hasReportToken({ headers: t }));
+  assert.equal((await call(feedbackHandler, 'GET', '/api/feedback?status=new', t)).status, 200);
+  assert.equal((await call(feedbackHandler, 'GET', '/api/feedback', t)).status, 401, 'full list needs passcode');
+  assert.equal((await call(feedbackHandler, 'DELETE', '/api/feedback?id=1', t)).status, 401);
+  assert.equal((await call(itemsHandler, 'GET', '/api/items', t)).status, 401, 'shopping list needs passcode');
+  assert.equal((await call(feedbackHandler, 'GET', '/api/feedback?status=new', { 'x-report-token': 'wrong' })).status, 401);
+  delete process.env.REPORT_TOKEN;
+  assert.equal((await call(feedbackHandler, 'GET', '/api/feedback?status=new', t)).status, 401, 'no token configured = off');
 });

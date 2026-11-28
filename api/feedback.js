@@ -7,6 +7,8 @@ import { endpoint, readBody, send } from '../lib/http.js';
 //   PATCH  /api/feedback            { ids: [..], status: 'reported' | 'done' | 'new' } -> { notes }
 //   POST   /api/feedback            { audio?: base64, mime?, text?, author? } -> { note }
 //   DELETE /api/feedback?id=12      -> { ok }
+// The daily report task uses header  x-report-token: <REPORT_TOKEN>  instead of the passcode,
+// which only allows  GET ?status=...  and  PATCH (status changes).
 export default endpoint(async (req, res, url) => {
   switch (req.method) {
     case 'GET': {
@@ -32,4 +34,7 @@ export default endpoint(async (req, res, url) => {
     default:
       return send(res, 405, { error: 'Method not allowed' });
   }
+}, {
+  canUseReportToken: (req, url) =>
+    (req.method === 'GET' && url.searchParams.has('status')) || req.method === 'PATCH',
 });
