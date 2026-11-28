@@ -264,7 +264,9 @@ function openTypeOnly(message) {
   $('#rec-text').focus();
 }
 
-async function sendReview() {
+// Show the tick, close straight away, and upload in the background.
+// If the upload fails, a message pops up for a few seconds.
+function sendReview() {
   if (!review) return;
   const current = review;
   const text = $('#rec-text').value.trim();
@@ -272,27 +274,37 @@ async function sendReview() {
     $('#rec-text').focus();
     return;
   }
-  overlay.classList.add('sending');
+  review = null;
+  overlay.classList.add('sent');
   $('#rec-send').disabled = true;
-  $('#rec-review').hidden = true;
-  setMsg('Sending…');
+  $('#rec-text').blur();
+  setTimeout(closeOverlay, 650);
+  upload(current, text);
+}
+
+async function upload(current, text) {
   try {
     const body = { text, author: localStorage.getItem('feedbackAuthor') || '' };
     if (current.blob) {
       Object.assign(body, { audio: await blobToBase64(current.blob), mime: current.mime, transcript: current.transcript ?? '' });
     }
     await api('POST', body);
-    review = null;
-    overlay.classList.remove('sending');
-    overlay.classList.add('sent');
-    setMsg('Sent. Thank you!');
-    setTimeout(closeOverlay, 1500);
   } catch (e) {
-    overlay.classList.remove('sending');
-    $('#rec-review').hidden = false;
-    $('#rec-send').disabled = false;
-    setMsg(`Couldn’t send: ${e.message}`);
+    popup(`Your note didn’t send (${e.message}). Please try again.`);
   }
+}
+
+let popupTimer;
+function popup(message) {
+  const t = $('#toast');
+  t.textContent = message;
+  t.classList.add('error');
+  t.hidden = false;
+  clearTimeout(popupTimer);
+  popupTimer = setTimeout(() => {
+    t.hidden = true;
+    t.classList.remove('error');
+  }, 4500);
 }
 
 $('#fab-record').addEventListener('click', startRecording);

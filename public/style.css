@@ -8,7 +8,7 @@
   --fill: rgba(118, 118, 128, 0.12); /* iOS search field / input grey */
   --yellow: #f5b400; /* Notes checkbox yellow */
   --yellow-text: #e0a100; /* Notes "Done" yellow */
-  --red: #e0645c; /* soft red */
+  --red: #e03a3a; /* red */
   --circle-off: #c7c7cc;
   --tab-h: 56px;
   font-size: 17px;
@@ -85,7 +85,6 @@ input:focus, select:focus { outline: none; box-shadow: 0 0 0 2px rgba(245, 180, 
   border: 1.5px solid var(--circle-off); background: transparent;
   transition: background-color 0.15s, border-color 0.15s;
 }
-.check.red .circle { border-color: rgba(224, 100, 92, 0.6); }
 .check input:checked + .circle, .circle.on {
   border-color: var(--yellow); background-color: var(--yellow);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.5 12.5l3.6 3.6 7.4-8' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -118,6 +117,7 @@ input:focus, select:focus { outline: none; box-shadow: 0 0 0 2px rgba(245, 180, 
 }
 .tabs button { flex: 1; height: var(--tab-h); font-size: 15px; color: var(--muted); }
 .tabs button.active { color: var(--yellow-text); font-weight: 600; }
+.tabs button[data-view="urgent"].active { color: var(--red); }
 .badge {
   display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px;
   background: var(--yellow); color: #fff; font-size: 13px; font-weight: 600; line-height: 20px; margin-inline-start: 4px;
@@ -129,6 +129,7 @@ input:focus, select:focus { outline: none; box-shadow: 0 0 0 2px rgba(245, 180, 
   bottom: calc(var(--tab-h) + 84px + env(safe-area-inset-bottom));
   background: rgba(28, 28, 30, 0.88); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 15px;
 }
+#toast.error { background: var(--red); }
 
 /* ---------- Passcode ---------- */
 #lock { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
@@ -229,7 +230,14 @@ body[data-view="shopping"] .fab { bottom: calc(var(--tab-h) + env(safe-area-inse
 .rec-overlay.sending .orb-core, .rec-overlay.sending .ring { animation: none; }
 .rec-overlay.sent .orb-core { background: var(--yellow); }
 .rec-overlay.sent .orb-core svg { display: none; }
-.rec-overlay.sent .orb-core::after { content: "✓"; color: #fff; font-size: 54px; font-weight: 700; }
+.rec-overlay.sent .orb-core::after {
+  content: ""; width: 64%; height: 64%;
+  /* same tick as the list checkboxes */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.5 12.5l3.6 3.6 7.4-8' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.rec-overlay.sent .orb-core { animation: pop 0.35s ease-out; }
+@keyframes pop { 0% { transform: scale(0.8); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+.rec-overlay.sent .rec-review, .rec-overlay.sent .rec-time, .rec-overlay.sent .rec-msg { visibility: hidden; }
 .rec-round.send svg rect { fill: #fff; stroke: none; }
 .rec-round.send .send-arrow { fill: #fff; stroke: none; }
 #rec-send svg { width: 34px; height: 34px; margin-left: 4px; }

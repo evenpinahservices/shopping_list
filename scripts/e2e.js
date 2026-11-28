@@ -193,7 +193,9 @@ try {
   if (shots) await android.screenshot({ path: `${shots}/review.png` });
   await android.click('#rec-send');
   await android.locator('#rec-overlay.sent').waitFor();
-  await android.locator('#rec-overlay').waitFor({ state: 'hidden', timeout: 5000 });
+  if (shots) await android.screenshot({ path: `${shots}/sent.png` });
+  await android.locator('#rec-overlay').waitFor({ state: 'hidden', timeout: 1500 }); // closes right away
+  await android.waitForTimeout(1500); // background upload
   const notes = await android.evaluate(async () =>
     (await (await fetch('/api/feedback', { headers: { 'x-passcode': localStorage.getItem('passcode') } })).json()).notes);
   assert.equal(notes.length, 1);
@@ -207,6 +209,18 @@ try {
   await android.click('#rec-cancel');
   await android.locator('#rec-overlay').waitFor({ state: 'hidden' });
   step('cancel discards the recording');
+
+  // Failed upload -> popup message
+  await android.route('**/api/feedback', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 500, body: '{"error":"Server error"}' }) : r.continue()));
+  await android.click('#fab-record');
+  await android.waitForFunction(() => document.querySelector('#rec-time').textContent === '0:01', null, { timeout: 8000 });
+  await android.click('#rec-stop');
+  await android.locator('#rec-review:not([hidden])').waitFor();
+  await android.fill('#rec-text', 'this one fails');
+  await android.click('#rec-send');
+  await android.locator('#toast.error', { hasText: 'didn’t send' }).waitFor({ timeout: 5000 });
+  await android.unroute('**/api/feedback');
+  step('failed upload shows a popup');
 
   console.log('\nAll end-to-end checks passed.');
 } finally {
