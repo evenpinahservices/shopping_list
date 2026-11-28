@@ -2,7 +2,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { useMemoryDb } from '../lib/db.js';
 import { listItems, renameGroup, moveGroup, deleteGroup, moveItemToGroup, addItem } from '../lib/store.js';
-import { addFeedback, listFeedback, getAudio, deleteFeedback, transcribeAudio, setFeedbackStatus } from '../lib/feedback.js';
+import { addFeedback, listFeedback, getAudio, deleteFeedback, transcribeAudio, setFeedbackStatus, transcribeOnly } from '../lib/feedback.js';
 import { checkPasscode, hasReportToken } from '../lib/http.js';
 import feedbackHandler from '../api/feedback.js';
 import itemsHandler from '../api/items.js';
@@ -114,4 +114,20 @@ test('report token only unlocks reading/marking feedback', async () => {
   assert.equal((await call(feedbackHandler, 'GET', '/api/feedback?status=new', { 'x-report-token': 'wrong' })).status, 401);
   delete process.env.REPORT_TOKEN;
   assert.equal((await call(feedbackHandler, 'GET', '/api/feedback?status=new', t)).status, 401, 'no token configured = off');
+});
+
+test('feedback: transcribe-only, then save edited text without transcribing again', async () => {
+  const audio = Buffer.from('voice').toString('base64');
+  const { text } = await transcribeOnly({ audio, mime: 'audio/mp4' }, async () => 'move milk to dairy');
+  assert.equal(text, 'move milk to dairy');
+  const failed = await transcribeOnly({ audio, mime: 'audio/mp4' }, async () => { throw new Error('boom'); });
+  assert.equal(failed.text, '');
+  let calls = 0;
+  const note = await addFeedback(
+    { audio, mime: 'audio/mp4', transcript: text, text: 'Move milk to the dairy section please' },
+    async () => { calls++; return 'x'; },
+  );
+  assert.equal(calls, 0, 'not transcribed twice');
+  assert.equal(note.transcript, 'move milk to dairy');
+  assert.equal(note.text, 'Move milk to the dairy section please');
 });

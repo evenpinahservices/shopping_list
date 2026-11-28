@@ -1,6 +1,6 @@
 // Minimal service worker: makes the app installable and lets the screen open offline.
 // Network first (so updates show up immediately), cache as fallback. API calls are never cached.
-const CACHE = 'shopping-v2';
+const CACHE = 'shopping-v3';
 const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/feedback.js', '/lists.js', '/sms.js', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (e) => {

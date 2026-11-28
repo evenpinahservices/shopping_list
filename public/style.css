@@ -164,7 +164,7 @@ dialog label.stack { display: grid; gap: 6px; margin-bottom: 12px; }
 .note-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
 .status { font-weight: 600; }
 .status.new { color: var(--yellow-text); }
-.status.done { color: #34a853; }
+.status.done { color: var(--yellow-text); }
 .link.small { font-size: 15px; min-height: 36px; margin-inline-end: 14px; }
 #feedback-dialog { max-height: 88vh; overflow-y: auto; }
 
@@ -178,26 +178,26 @@ dialog label.stack { display: grid; gap: 6px; margin-bottom: 12px; }
   transition: transform 0.15s, bottom 0.2s;
 }
 .fab:active { transform: scale(0.92); }
-.fab svg { width: 26px; height: 26px; fill: none; stroke: var(--red); stroke-width: 2; stroke-linecap: round; }
-.fab svg rect { fill: var(--red); stroke: none; }
+.fab { background: var(--yellow); box-shadow: 0 4px 14px rgba(245, 180, 0, 0.45); }
+.fab svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.fab svg rect { fill: #fff; stroke: none; }
 body[data-view="shopping"] .fab { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 84px); }
 
 /* ---------- Live recording overlay ---------- */
 .rec-overlay {
   position: fixed; inset: 0; z-index: 20;
   display: flex; flex-direction: column; justify-content: space-between;
-  padding: calc(16px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom));
+  padding: calc(48px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom));
   background: rgba(255, 252, 240, 0.86);
   -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
   animation: fade-in 0.2s ease-out;
 }
 @keyframes fade-in { from { opacity: 0; } }
-.rec-type { align-self: flex-end; }
-.rec-stage { display: grid; justify-items: center; gap: 18px; }
+.rec-stage { display: grid; justify-items: center; gap: 18px; margin: auto 0; }
 .rec-orb { position: relative; width: 210px; height: 210px; display: grid; place-items: center; --level: 0; }
 .ring {
-  position: absolute; inset: 0; border-radius: 50%; background: var(--red);
-  opacity: 0.12; transform: scale(calc(0.55 + var(--level) * 0.45));
+  position: absolute; inset: 0; border-radius: 50%; background: var(--yellow);
+  opacity: 0.18; transform: scale(calc(0.55 + var(--level) * 0.45));
   transition: transform 0.08s linear;
 }
 .ring.r2 { opacity: 0.1; animation: breathe 2.4s ease-out infinite; }
@@ -205,18 +205,18 @@ body[data-view="shopping"] .fab { bottom: calc(var(--tab-h) + env(safe-area-inse
 @keyframes breathe { 0% { transform: scale(0.55); opacity: 0.18; } 100% { transform: scale(1.05); opacity: 0; } }
 .orb-core {
   position: relative; width: 104px; height: 104px; border-radius: 50%;
-  background: var(--red); display: grid; place-items: center;
-  box-shadow: 0 8px 26px rgba(134, 0, 0, 0.35);
+  background: var(--yellow); display: grid; place-items: center;
+  box-shadow: 0 8px 26px rgba(245, 180, 0, 0.45);
   transform: scale(calc(1 + var(--level) * 0.12)); transition: transform 0.08s linear;
 }
 .orb-core svg { width: 46px; height: 46px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
 .orb-core svg rect { fill: #fff; stroke: none; }
 .rec-time { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
-.rec-time::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--red);
+.rec-time::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--yellow);
   margin-right: 10px; vertical-align: middle; animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .rec-wave { display: flex; align-items: center; gap: 3px; height: 48px; }
-.rec-wave i { display: block; width: 4px; height: 4px; border-radius: 2px; background: var(--red); opacity: 0.85; transition: height 0.06s linear; }
+.rec-wave i { display: block; width: 4px; height: 4px; border-radius: 2px; background: var(--yellow-text); opacity: 0.85; transition: height 0.06s linear; }
 .rec-msg { color: var(--muted); margin: 0; text-align: center; min-height: 1.3em; }
 .rec-controls { display: flex; justify-content: space-between; align-items: center; padding: 0 12px; }
 .rec-round { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; }
@@ -227,7 +227,25 @@ body[data-view="shopping"] .fab { bottom: calc(var(--tab-h) + env(safe-area-inse
 .rec-round.send svg { stroke: #fff; fill: #fff; width: 32px; height: 32px; }
 .rec-round:disabled { opacity: 0.5; }
 .rec-overlay.sending .orb-core, .rec-overlay.sending .ring { animation: none; }
-.rec-overlay.sent .orb-core { background: #34a853; box-shadow: 0 8px 26px rgba(52, 168, 83, 0.35); }
+.rec-overlay.sent .orb-core { background: var(--yellow); }
+.rec-overlay.sent .orb-core svg { display: none; }
+.rec-overlay.sent .orb-core::after { content: "✓"; color: #fff; font-size: 54px; font-weight: 700; }
+.rec-round.send svg rect { fill: #fff; stroke: none; }
+.rec-round.send .send-arrow { fill: #fff; stroke: none; }
+#rec-send svg { width: 34px; height: 34px; margin-left: 4px; }
+
+/* live words + review */
+.rec-live { margin: 0; max-width: 100%; max-height: 7.5em; overflow: hidden; text-align: center; font-size: 19px; line-height: 1.4;
+  color: var(--text); display: flex; flex-direction: column; justify-content: flex-end; }
+.rec-live:empty { display: none; }
+.rec-review { width: 100%; display: grid; gap: 8px; }
+.rec-review-label { font-size: 15px; color: var(--muted); text-align: center; }
+.rec-review textarea { font-size: 18px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); min-height: 7em; }
+.rec-overlay.review .rec-orb { width: 120px; height: 120px; }
+.rec-overlay.review .orb-core { width: 72px; height: 72px; }
+.rec-overlay.review .orb-core svg { width: 32px; height: 32px; }
+.rec-overlay.review .rec-time::before, .rec-overlay.review .rec-wave, .rec-overlay.review .ring.r2, .rec-overlay.review .ring.r3 { display: none; }
+.rec-overlay.review .rec-stage { gap: 10px; }
 
 /* ---------- Category editing ---------- */
 .edit-hint { font-size: 15px; font-weight: 400; color: var(--yellow-text); }

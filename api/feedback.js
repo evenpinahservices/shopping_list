@@ -1,11 +1,12 @@
-import { listFeedback, getAudio, addFeedback, deleteFeedback, setFeedbackStatus } from '../lib/feedback.js';
+import { listFeedback, getAudio, addFeedback, deleteFeedback, setFeedbackStatus, transcribeOnly } from '../lib/feedback.js';
 import { endpoint, readBody, send } from '../lib/http.js';
 
 //   GET    /api/feedback            -> { notes }   (latest 50, without audio)
 //   GET    /api/feedback?status=new -> { notes }   (all notes with that status, oldest first)
 //   GET    /api/feedback?audio=12   -> the recording (audio bytes)
 //   PATCH  /api/feedback            { ids: [..], status: 'reported' | 'done' | 'new' } -> { notes }
-//   POST   /api/feedback            { audio?: base64, mime?, text?, author? } -> { note }
+//   POST   /api/feedback            { audio?: base64, mime?, text?, author?, transcript? } -> { note }
+//   POST   /api/feedback?transcribe=1  { audio: base64, mime } -> { text, error? }   (nothing saved)
 //   DELETE /api/feedback?id=12      -> { ok }
 // The daily report task uses header  x-report-token: <REPORT_TOKEN>  instead of the passcode,
 // which only allows  GET ?status=...  and  PATCH (status changes).
@@ -27,6 +28,7 @@ export default endpoint(async (req, res, url) => {
       return send(res, 200, { notes: await setFeedbackStatus(ids, status) });
     }
     case 'POST':
+      if (url.searchParams.has('transcribe')) return send(res, 200, await transcribeOnly(await readBody(req)));
       return send(res, 201, { note: await addFeedback(await readBody(req)) });
     case 'DELETE':
       await deleteFeedback(url.searchParams.get('id'));

@@ -1,9 +1,8 @@
 // Feedback: a floating mic button records a voice note with a live, voice-reactive overlay.
-// "Type instead" opens a sheet for typed notes and the list of sent notes.
+// If recording isn't possible, the same screen opens as a text box to type into.
 const $ = (sel) => document.querySelector(sel);
 const MAX_SECONDS = 180;
 const BARS = 28;
-const STATUS = { new: 'New', reported: 'In report', done: 'Done ✓' };
 
 const passcode = () => localStorage.getItem('passcode') || '';
 const esc = (s) =>
@@ -39,49 +38,102 @@ function pickMime() {
 }
 
 // ---------- Recording overlay ----------
+// recording: live words under the bars  ->  stop  ->  review: edit the words  ->  send
 
 const overlay = $('#rec-overlay');
 const orb = overlay.querySelector('.rec-orb');
 const wave = $('#rec-wave');
 wave.innerHTML = '<i></i>'.repeat(BARS);
 const bars = [...wave.children];
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-let rec = null; // { stream, recorder, chunks, ctx, analyser, startedAt, raf, timer, mime }
+let rec = null; // active recording
+let review = null; // { blob, mime, transcript, edited }
+let speech = null; // live speech recognition
+let liveFinal = '';
+let liveInterim = '';
 
 function setMsg(text) {
   $('#rec-msg').textContent = text;
 }
+function liveText() {
+  return `${liveFinal} ${liveInterim}`.replace(/\s+/g, ' ').trim();
+}
+
+// Live words via the phone's own speech recognition (iPhone Safari, Android Chrome).
+// If it isn't available the words still come from OpenAI after stopping.
+function startLiveWords() {
+  liveFinal = '';
+  liveInterim = '';
+  $('#rec-live').textContent = '';
+  if (!SpeechRec) return;
+  try {
+    speech = new SpeechRec();
+    speech.continuous = true;
+    speech.interimResults = true;
+    speech.lang = navigator.language || 'en-US';
+    speech.onresult = (e) => {
+      liveInterim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) liveFinal += ` ${t}`;
+        else liveInterim += ` ${t}`;
+      }
+      $('#rec-live').textContent = liveText();
+      if (liveText()) setMsg('');
+    };
+    speech.onend = () => {
+      // Some phones stop listening after a pause; keep going while recording.
+      if (rec && speech) try { speech.start(); } catch {}
+    };
+    speech.onerror = () => {};
+    speech.start();
+  } catch {
+    speech = null;
+  }
+}
+function stopLiveWords() {
+  const s = speech;
+  speech = null;
+  try { s?.stop(); } catch {}
+}
 
 async function startRecording() {
-  if (rec) return;
+  if (rec || review) return;
   overlay.className = 'rec-overlay';
   overlay.hidden = false;
   $('#rec-time').textContent = '0:00';
   setMsg('Tell us what to fix or add');
-  $('#rec-send').disabled = true;
+  $('#rec-review').hidden = true;
+  $('#rec-stop').hidden = false;
+  $('#rec-stop').disabled = true;
+  $('#rec-send').hidden = true;
   bars.forEach((b) => (b.style.height = '4px'));
 
   const mime = pickMime();
   if (!navigator.mediaDevices?.getUserMedia || mime === null) {
-    setMsg('Recording isn’t supported here. Tap “Type instead”.');
+    openTypeOnly('Recording isn’t available on this phone. Type your note instead.');
     return;
   }
-  // The AudioContext must be created inside the tap (iPhone rule), before any await.
+  // Created inside the tap (iPhone rule), before any await.
   const AC = window.AudioContext || window.webkitAudioContext;
   const ctx = AC ? new AC() : null;
+  startLiveWords();
 
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch {
     ctx?.close();
-    setMsg('Microphone access was refused. Allow it in Settings, or tap “Type instead”.');
+    stopLiveWords();
+    openTypeOnly('No microphone access. Type your note instead (or allow the microphone in Settings).');
     return;
   }
   if (overlay.hidden) {
     // Cancelled while the permission prompt was open.
     stream.getTracks().forEach((t) => t.stop());
     ctx?.close();
+    stopLiveWords();
     return;
   }
 
@@ -89,7 +141,7 @@ async function startRecording() {
   rec = { stream, recorder, chunks: [], ctx, startedAt: Date.now(), mime: recorder.mimeType || mime || 'audio/webm' };
   recorder.ondataavailable = (e) => e.data.size && rec?.chunks.push(e.data);
   recorder.start(250);
-  $('#rec-send').disabled = false;
+  $('#rec-stop').disabled = false;
 
   if (ctx) {
     ctx.resume?.();
@@ -103,7 +155,7 @@ async function startRecording() {
   rec.timer = setInterval(() => {
     const sec = (Date.now() - rec.startedAt) / 1000;
     $('#rec-time').textContent = fmt(sec);
-    if (sec >= MAX_SECONDS) sendRecording();
+    if (sec >= MAX_SECONDS) stopAndReview();
   }, 200);
 }
 
@@ -123,7 +175,6 @@ function animate() {
   orb.style.setProperty('--level', level.toFixed(3));
   rec.frame = (rec.frame || 0) + 1;
   if (rec.frame % 3 === 0) {
-    // shift bars left, newest on the right
     for (let i = 0; i < BARS - 1; i++) bars[i].style.height = bars[i + 1].style.height;
     bars[BARS - 1].style.height = `${Math.max(4, Math.round(level * 46))}px`;
   }
@@ -131,16 +182,17 @@ function animate() {
 }
 
 function stopStream() {
-  if (!rec) return null;
+  if (!rec) return Promise.resolve(null);
   cancelAnimationFrame(rec.raf);
   clearInterval(rec.timer);
-  const done = new Promise((resolve) => {
-    if (rec.recorder.state === 'inactive') return resolve();
-    rec.recorder.onstop = () => resolve();
-    rec.recorder.stop();
-  });
   const current = rec;
   rec = null;
+  stopLiveWords();
+  const done = new Promise((resolve) => {
+    if (current.recorder.state === 'inactive') return resolve();
+    current.recorder.onstop = () => resolve();
+    current.recorder.stop();
+  });
   return done.then(() => {
     current.stream.getTracks().forEach((t) => t.stop());
     current.ctx?.close();
@@ -150,6 +202,7 @@ function stopStream() {
 
 function closeOverlay() {
   overlay.hidden = true;
+  review = null;
   orb.style.setProperty('--level', 0);
 }
 
@@ -158,119 +211,92 @@ async function cancelRecording() {
   closeOverlay();
 }
 
-async function sendRecording() {
+// Stop recording and show the words for editing. OpenAI's (more accurate) transcript
+// replaces the live words when it arrives, unless the person has started editing.
+async function stopAndReview() {
   if (!rec) return;
   const result = await stopStream();
-  if (result.seconds < 1 || !result.blob.size) {
-    setMsg('That was too short. Hold on and try again.');
+  if (!result || result.seconds < 1 || !result.blob.size) {
+    setMsg('That was too short. Try again.');
     setTimeout(closeOverlay, 1400);
+    return;
+  }
+  const live = liveText();
+  review = { ...result, transcript: live || null, edited: false };
+  overlay.classList.add('review');
+  orb.style.setProperty('--level', 0);
+  $('#rec-live').textContent = '';
+  $('#rec-stop').hidden = true;
+  $('#rec-send').hidden = false;
+  $('#rec-send').disabled = false;
+  setMsg('');
+  $('#rec-review').hidden = false;
+  const box = $('#rec-text');
+  box.value = live;
+  $('#rec-improving').hidden = false;
+
+  const mine = review;
+  try {
+    const { text } = await api('POST', { audio: await blobToBase64(result.blob), mime: result.mime }, '?transcribe=1');
+    if (review !== mine) return; // cancelled or sent meanwhile
+    if (text) {
+      mine.transcript = text;
+      if (!mine.edited) box.value = text;
+    }
+  } catch {
+    /* keep the live words */
+  } finally {
+    if (review === mine) $('#rec-improving').hidden = true;
+  }
+}
+
+// No recording possible: same screen, just a text box.
+function openTypeOnly(message) {
+  review = { blob: null, mime: null, transcript: null, edited: true };
+  overlay.classList.add('review');
+  $('#rec-stop').hidden = true;
+  $('#rec-send').hidden = false;
+  $('#rec-send').disabled = false;
+  $('#rec-review').hidden = false;
+  $('#rec-improving').hidden = true;
+  $('#rec-text').value = '';
+  setMsg(message);
+  $('#rec-text').focus();
+}
+
+async function sendReview() {
+  if (!review) return;
+  const current = review;
+  const text = $('#rec-text').value.trim();
+  if (!current.blob && !text) {
+    $('#rec-text').focus();
     return;
   }
   overlay.classList.add('sending');
   $('#rec-send').disabled = true;
+  $('#rec-review').hidden = true;
   setMsg('Sending…');
   try {
-    const { note } = await api('POST', {
-      audio: await blobToBase64(result.blob),
-      mime: result.mime,
-      author: localStorage.getItem('feedbackAuthor') || '',
-    });
+    const body = { text, author: localStorage.getItem('feedbackAuthor') || '' };
+    if (current.blob) {
+      Object.assign(body, { audio: await blobToBase64(current.blob), mime: current.mime, transcript: current.transcript ?? '' });
+    }
+    await api('POST', body);
+    review = null;
     overlay.classList.remove('sending');
     overlay.classList.add('sent');
-    setMsg(note.transcript ? `Sent ✓ “${note.transcript.slice(0, 120)}${note.transcript.length > 120 ? '…' : ''}”` : 'Sent ✓ Thank you!');
-    setTimeout(closeOverlay, note.transcript ? 2600 : 1500);
+    setMsg('Sent. Thank you!');
+    setTimeout(closeOverlay, 1500);
   } catch (e) {
     overlay.classList.remove('sending');
+    $('#rec-review').hidden = false;
+    $('#rec-send').disabled = false;
     setMsg(`Couldn’t send: ${e.message}`);
-    setTimeout(closeOverlay, 2600);
   }
 }
 
 $('#fab-record').addEventListener('click', startRecording);
 $('#rec-cancel').addEventListener('click', cancelRecording);
-$('#rec-send').addEventListener('click', sendRecording);
-$('#rec-type').addEventListener('click', async () => {
-  await cancelRecording();
-  openSheet();
-});
-
-// ---------- Typed notes + history sheet ----------
-
-const dlg = $('#feedback-dialog');
-
-function openSheet() {
-  $('#fb-text').value = '';
-  $('#fb-error').textContent = '';
-  $('#fb-author').value = localStorage.getItem('feedbackAuthor') || '';
-  dlg.showModal();
-  loadNotes();
-}
-
-async function loadNotes() {
-  try {
-    const { notes } = await api('GET');
-    $('#fb-notes').innerHTML = notes.length
-      ? notes
-          .map((n) => {
-            const when = new Date(n.createdAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-            const body =
-              [n.transcript, n.text].filter(Boolean).map((t) => `<p dir="auto">${esc(t)}</p>`).join('') ||
-              (n.hasAudio ? `<p class="muted">Voice note (not transcribed yet)</p>` : '');
-            return `
-          <div class="note" data-id="${n.id}">
-            <div class="note-head"><span>${esc(when)}${n.author ? ` · ${esc(n.author)}` : ''}</span><span class="status ${esc(n.status)}">${STATUS[n.status] ?? esc(n.status)}</span></div>
-            ${body}
-            ${n.hasAudio ? `<button type="button" class="link small" data-play="${n.id}">▶︎ Play recording</button>` : ''}
-            ${n.status === 'new' ? `<button type="button" class="link small danger" data-del="${n.id}">Delete</button>` : ''}
-          </div>`;
-          })
-          .join('')
-      : '<p class="muted">Nothing sent yet.</p>';
-  } catch (e) {
-    $('#fb-notes').innerHTML = `<p class="error">${esc(e.message)}</p>`;
-  }
-}
-
-$('#fb-close').addEventListener('click', () => dlg.close());
-
-$('#feedback-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const text = $('#fb-text').value.trim();
-  const author = $('#fb-author').value.trim();
-  localStorage.setItem('feedbackAuthor', author);
-  if (!text) {
-    $('#fb-error').textContent = 'Type something first, or use the 🎙 button to record.';
-    return;
-  }
-  const btn = $('#fb-send');
-  btn.disabled = true;
-  btn.textContent = 'Sending…';
-  try {
-    await api('POST', { text, author });
-    $('#fb-text').value = '';
-    $('#fb-error').textContent = '';
-    await loadNotes();
-  } catch (err) {
-    $('#fb-error').textContent = err.message;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Send';
-  }
-});
-
-$('#fb-notes').addEventListener('click', async (e) => {
-  const play = e.target.closest('[data-play]');
-  const del = e.target.closest('[data-del]');
-  if (play) {
-    play.textContent = 'Loading…';
-    const res = await fetch(`/api/feedback?audio=${play.dataset.play}`, { headers: { 'x-passcode': passcode() } });
-    const audio = new Audio(URL.createObjectURL(await res.blob()));
-    audio.onended = () => (play.textContent = '▶︎ Play recording');
-    play.textContent = '■ Playing…';
-    audio.play();
-  }
-  if (del && confirm('Delete this note?')) {
-    await api('DELETE', null, `?id=${del.dataset.del}`);
-    loadNotes();
-  }
-});
+$('#rec-stop').addEventListener('click', stopAndReview);
+$('#rec-send').addEventListener('click', sendReview);
+$('#rec-text').addEventListener('input', () => review && (review.edited = true));

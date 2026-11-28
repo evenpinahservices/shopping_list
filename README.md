@@ -44,7 +44,7 @@ To start over from `items.txt`, delete the `.local-db` folder.
 
 ## Feedback (voice notes)
 
-- The 🎙 button (bottom right) records a voice note. **Type instead** opens a sheet for typed notes and the list of sent notes.
+- The yellow 🎙 button (bottom right) records a voice note with a live overlay; the words appear as you speak (phone speech recognition). Tap ■ to stop, fix the words (OpenAI's transcript replaces the live words unless you've started editing), then send. If the phone can't record, it opens as a text box.
 - Notes are saved in the `feedback` table. If `OPENAI_API_KEY` is set in Vercel, voice notes are transcribed when they're sent (model `whisper-1` by default; set `TRANSCRIBE_MODEL` to change it). Without a key the audio is still saved.
 - Every evening a scheduled Claude task copies new notes into `feedback/REPORT.md` and marks them `reported`. Commits that only touch `feedback/` don't redeploy the site.
 - To work through them, ask Claude to "work through feedback/REPORT.md".

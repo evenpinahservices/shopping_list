@@ -179,28 +179,34 @@ try {
   await iphone.click('#edit-toggle');
   step('categories: rename, move up, new category, move item, delete');
 
-  // Voice feedback via the floating button
+  // Voice feedback via the floating button: record -> stop -> edit words -> send
   await android.reload();
   await android.click('.tabs [data-view=items]');
   await android.click('#fab-record');
   await android.locator('#rec-overlay:not([hidden])').waitFor();
   await android.waitForFunction(() => document.querySelector('#rec-time').textContent === '0:02', null, { timeout: 8000 });
   if (shots) await android.screenshot({ path: `${shots}/recording.png` });
+  await android.click('#rec-stop');
+  await android.locator('#rec-review:not([hidden])').waitFor();
+  await android.locator('#rec-improving').waitFor({ state: 'hidden', timeout: 8000 }); // no OpenAI key locally
+  await android.fill('#rec-text', 'Please move milk to the dairy section');
+  if (shots) await android.screenshot({ path: `${shots}/review.png` });
   await android.click('#rec-send');
   await android.locator('#rec-overlay.sent').waitFor();
   await android.locator('#rec-overlay').waitFor({ state: 'hidden', timeout: 5000 });
-  step('voice note recorded with live overlay and sent');
+  const notes = await android.evaluate(async () =>
+    (await (await fetch('/api/feedback', { headers: { 'x-passcode': localStorage.getItem('passcode') } })).json()).notes);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].text, 'Please move milk to the dairy section');
+  assert.equal(notes[0].hasAudio, true);
+  step('voice note: live overlay, stop, edit words, send (saved with audio + edited text)');
 
+  // Cancel discards
   await android.click('#fab-record');
-  await android.click('#rec-type');
-  await android.fill('#fb-text', 'Please add a dark mode');
-  await android.fill('#fb-author', 'Simcha');
-  await android.click('#fb-send');
-  await android.locator('#fb-notes .note', { hasText: 'Please add a dark mode' }).waitFor();
-  assert.equal(await android.locator('#fb-notes .note').count(), 2);
-  await android.locator('#fb-notes .note', { hasText: 'Voice note' }).locator('[data-play]').waitFor();
-  if (shots) await android.screenshot({ path: `${shots}/feedback-sheet.png` });
-  step('typed note sent; both notes listed');
+  await android.waitForFunction(() => document.querySelector('#rec-time').textContent === '0:01', null, { timeout: 8000 });
+  await android.click('#rec-cancel');
+  await android.locator('#rec-overlay').waitFor({ state: 'hidden' });
+  step('cancel discards the recording');
 
   console.log('\nAll end-to-end checks passed.');
 } finally {
