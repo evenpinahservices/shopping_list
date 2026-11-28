@@ -120,17 +120,26 @@ function renderItems() {
       </div>`,
       )
       .join('') +
-    (state.editMode && !q ? `<div class="group"><div class="rows" style="margin-top:1rem"><button class="add-row" data-add="">+ Add item to a new group</button></div></div>` : '') +
+    (state.editMode && !q ? `<div class="group"><div class="rows"><button class="add-row" data-add="">+ Add item to a new group</button></div></div>` : '') +
     (!groups.length ? `<p class="empty">${q ? 'No items match.' : 'No items yet.'}</p>` : '');
 }
+
+// A Notes-style round checkbox. The real <input> covers a 48px tap area.
+const check = (color, flag, on, label) => `
+  <label class="check ${color}">
+    <input type="checkbox" class="box ${color}" data-flag="${flag}" ${on ? 'checked' : ''} aria-label="${label}" />
+    <span class="circle"></span>
+  </label>`;
 
 function itemRow(it) {
   const n = esc(it.name);
   return `
-    <div class="row${state.editMode ? ' tappable' : ''}" data-id="${it.id}" ${state.editMode ? 'data-edit="1"' : ''}>
-      <span class="name"><span class="label" dir="auto">${n}</span>${state.editMode ? `<span class="sub">${esc(it.aisle)} · tap to edit</span>` : ''}</span>
-      <input type="checkbox" class="box yellow" data-flag="yellow" ${it.yellow ? 'checked' : ''} aria-label="Shopping list: ${n}" />
-      <input type="checkbox" class="box red" data-flag="red" ${it.red ? 'checked' : ''} aria-label="Urgent: ${n}" />
+    <div class="row" data-id="${it.id}">
+      ${check('yellow', 'yellow', it.yellow, `Shopping list: ${n}`)}
+      <span class="name${state.editMode ? ' tappable' : ''}" ${state.editMode ? 'data-edit="1"' : ''}>
+        <span class="label" dir="auto">${n}</span>${state.editMode ? `<span class="sub">${esc(it.aisle)} · tap to edit</span>` : ''}
+      </span>
+      ${check('red', 'red', it.red, `Urgent: ${n}`)}
     </div>`;
 }
 
@@ -152,7 +161,7 @@ function renderShopping() {
             .map(
               (it) => `
             <div class="row tappable${it.bought ? ' done' : ''}" data-id="${it.id}" data-bought="1" role="button" aria-pressed="${it.bought}">
-              <span class="tick"></span><span class="name"><span class="label" dir="auto">${esc(it.name)}</span><span class="sub" dir="auto">${esc(it.homeGroup)}</span></span>
+              <span class="check yellow"><span class="circle${it.bought ? ' on' : ''}"></span></span><span class="name"><span class="label" dir="auto">${esc(it.name)}</span><span class="sub" dir="auto">${esc(it.homeGroup)}</span></span>
             </div>`,
             )
             .join('')}
@@ -167,12 +176,12 @@ function renderUrgent() {
   const list = urgentItems(state.items);
   $('#urgent-total').textContent = list.length ? `${list.length} items` : '';
   $('#urgent-list').innerHTML = list.length
-    ? `<div class="rows" style="margin-top:.4rem">${list
+    ? `<p class="hint">Tap the circle when bought.</p><div class="rows">${list
         .map(
           (it) => `
         <div class="row" data-id="${it.id}">
+          <button class="check red" data-unred="1" aria-label="Bought ${esc(it.name)}"><span class="circle"></span></button>
           <span class="name"><span class="label" dir="auto">${esc(it.name)}</span><span class="sub" dir="auto">${esc(it.homeGroup)}</span></span>
-          <button class="btn bought" data-unred="1">Bought ✓</button>
         </div>`,
         )
         .join('')}</div>`
@@ -259,7 +268,7 @@ $('#items-list').addEventListener('click', (e) => {
   }
   const add = e.target.closest('[data-add]');
   if (add) return openDialog(null, add.dataset.add);
-  if (row?.dataset.edit) openDialog(state.items.find((i) => i.id === Number(row.dataset.id)));
+  if (e.target.closest('[data-edit]')) openDialog(state.items.find((i) => i.id === Number(row.dataset.id)));
 });
 
 $('#shopping-list').addEventListener('click', (e) => {
@@ -282,7 +291,9 @@ $('#finish-shop').addEventListener('click', () => {
 
 $('#urgent-list').addEventListener('click', (e) => {
   const b = e.target.closest('[data-unred]');
-  if (b) change(Number(b.closest('.row').dataset.id), { red: false });
+  if (!b) return;
+  b.querySelector('.circle').classList.add('on'); // brief tick before it disappears
+  setTimeout(() => change(Number(b.closest('.row').dataset.id), { red: false }), 250);
 });
 
 // SMS

@@ -107,6 +107,7 @@ try {
   if (shots) await iphone.screenshot({ path: `${shots}/urgent.png` });
 
   await iphone.locator('#urgent-list .row', { hasText: 'Nappies' }).locator('[data-unred]').click();
+  await iphone.waitForFunction(() => document.querySelectorAll('#urgent-list .row').length === 2);
   assert.deepEqual(await urgentNames(), ['Milk', 'Bread']);
   step('Bought removes from urgent list');
 
@@ -132,13 +133,13 @@ try {
   await row(iphone, 'Granola').waitFor();
   const withGranola = await itemOrder(iphone);
   assert.equal(withGranola[withGranola.indexOf('Granola') - 1], 'יוגורט', 'added at end of its group');
-  await row(iphone, 'Granola').click();
+  await row(iphone, 'Granola').locator('[data-edit]').click();
   await iphone.selectOption('#f-aisle', 'Pantry');
   await iphone.fill('#f-name', 'Granola bars');
   await iphone.click('#item-form button[type=submit]');
   await row(iphone, 'Granola bars').locator('.sub', { hasText: 'Pantry' }).waitFor();
   if (shots) await iphone.screenshot({ path: `${shots}/edit.png` });
-  await row(iphone, 'Granola bars').click();
+  await row(iphone, 'Granola bars').locator('[data-edit]').click();
   iphone.once('dialog', (d) => d.accept());
   await iphone.click('#f-delete');
   await iphone.waitForFunction(() => ![...document.querySelectorAll('#items-list .label')].some((n) => n.textContent.startsWith('Granola')));

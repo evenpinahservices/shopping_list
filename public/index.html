@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#f6f7f4" />
+  <meta name="theme-color" content="#ffffff" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Shopping" />
@@ -18,7 +18,7 @@
   <!-- Passcode screen -->
   <section id="lock" hidden>
     <form id="lock-form">
-      <h1>🛒 Shopping</h1>
+      <h1>Shopping</h1>
       <label for="passcode">Household passcode</label>
       <input id="passcode" type="password" inputmode="numeric" autocomplete="current-password" required />
       <p id="lock-error" class="error" role="alert"></p>
@@ -31,12 +31,13 @@
     <section id="view-items" class="view">
       <header class="bar">
         <h1>Items</h1>
-        <button id="edit-toggle" class="btn small" aria-pressed="false">Edit</button>
+        <button id="edit-toggle" class="link" aria-pressed="false">Edit</button>
       </header>
       <div class="search-wrap">
-        <input id="search" type="search" placeholder="Search items…" dir="auto" autocomplete="off" />
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg>
+        <input id="search" type="search" placeholder="Search" dir="auto" autocomplete="off" />
       </div>
-      <div class="legend" aria-hidden="true"><span>Shop</span><span>Urgent</span></div>
+      <div class="legend" aria-hidden="true"><span><i class="dot yellow"></i>Shop</span><span>Urgent<i class="dot red"></i></span></div>
       <div id="items-list"></div>
     </section>
 
@@ -57,10 +58,10 @@
       <header class="bar"><h1>Urgent</h1><span id="urgent-total" class="muted"></span></header>
       <div id="urgent-list"></div>
       <form id="sms-form" class="sms">
-        <label for="sms-number">Send urgent list by SMS</label>
+        <h2>Send by SMS</h2>
         <div class="sms-row">
-          <input id="sms-number" type="tel" inputmode="tel" placeholder="05X-XXXXXXX" autocomplete="tel" />
-          <button type="submit" class="btn primary">Send</button>
+          <input id="sms-number" aria-label="Phone number" type="tel" inputmode="tel" placeholder="05X-XXXXXXX" autocomplete="tel" />
+          <button type="submit" class="link strong">Send</button>
         </div>
         <p id="sms-error" class="error" role="alert"></p>
       </form>
@@ -85,10 +86,10 @@
       <label id="f-newgroup-wrap" hidden>New group name <input id="f-newgroup" dir="auto" /></label>
       <label>Supermarket section <select id="f-aisle"></select></label>
       <div class="dialog-actions">
-        <button type="button" id="f-delete" class="btn danger">Delete</button>
+        <button type="button" id="f-delete" class="link danger">Delete</button>
         <span class="spacer"></span>
-        <button type="button" id="f-cancel" class="btn">Cancel</button>
-        <button type="submit" class="btn primary">Save</button>
+        <button type="button" id="f-cancel" class="link">Cancel</button>
+        <button type="submit" class="link strong">Save</button>
       </div>
     </form>
   </dialog>
