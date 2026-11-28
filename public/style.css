@@ -8,7 +8,7 @@
   --fill: rgba(118, 118, 128, 0.12); /* iOS search field / input grey */
   --yellow: #f5b400; /* Notes checkbox yellow */
   --yellow-text: #e0a100; /* Notes "Done" yellow */
-  --red: #860000; /* deep red */
+  --red: #e0645c; /* soft red */
   --circle-off: #c7c7cc;
   --tab-h: 56px;
   font-size: 17px;
@@ -85,7 +85,7 @@ input:focus, select:focus { outline: none; box-shadow: 0 0 0 2px rgba(245, 180, 
   border: 1.5px solid var(--circle-off); background: transparent;
   transition: background-color 0.15s, border-color 0.15s;
 }
-.check.red .circle { border-color: rgba(134, 0, 0, 0.5); }
+.check.red .circle { border-color: rgba(224, 100, 92, 0.6); }
 .check input:checked + .circle, .circle.on {
   border-color: var(--yellow); background-color: var(--yellow);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.5 12.5l3.6 3.6 7.4-8' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
