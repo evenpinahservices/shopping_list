@@ -200,12 +200,17 @@ function renderBadges() {
   br.hidden = !r;
 }
 
+// Each tab remembers its own scroll position.
+const scrollPos = { items: 0, shopping: 0, urgent: 0 };
+
 function setView(view) {
+  if (view === state.view) return;
+  scrollPos[state.view] = window.scrollY;
   state.view = view;
   document.body.dataset.view = view;
   for (const v of ['items', 'shopping', 'urgent']) $(`#view-${v}`).hidden = v !== view;
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  window.scrollTo(0, 0);
+  window.scrollTo(0, scrollPos[view]);
 }
 
 let toastTimer;
@@ -245,10 +250,13 @@ $('#lock-form').addEventListener('submit', async (e) => {
 
 // ---------- Events ----------
 
-document.querySelector('.tabs').addEventListener('click', (e) => {
+// Switch on touch-down (not on release) so tabs respond instantly.
+const onTab = (e) => {
   const b = e.target.closest('button[data-view]');
   if (b) setView(b.dataset.view);
-});
+};
+document.querySelector('.tabs').addEventListener('pointerdown', onTab);
+document.querySelector('.tabs').addEventListener('click', onTab); // keyboard / fallback
 
 $('#search').addEventListener('input', (e) => {
   state.search = e.target.value;

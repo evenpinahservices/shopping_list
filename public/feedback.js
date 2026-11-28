@@ -278,7 +278,8 @@ function sendReview() {
   overlay.classList.add('sent');
   $('#rec-send').disabled = true;
   $('#rec-text').blur();
-  setTimeout(closeOverlay, 650);
+  setMsg('Thanks for the feedback! 💛');
+  setTimeout(closeOverlay, 1800);
   upload(current, text);
 }
 

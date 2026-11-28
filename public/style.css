@@ -22,6 +22,7 @@ html, body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   letter-spacing: -0.01em;
+  touch-action: manipulation; /* no double-tap-zoom delay on taps */
 }
 [hidden] { display: none !important; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -30,7 +31,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .hint { color: var(--muted); font-size: 15px; margin: 0 20px 6px; }
 
 /* ---------- Header ---------- */
-.view { padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 96px); }
+.view { animation: view-in 0.14s ease-out; padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 96px); }
 .bar {
   position: sticky; top: 0; z-index: 3;
   display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
@@ -118,6 +119,9 @@ input:focus, select:focus { outline: none; box-shadow: 0 0 0 2px rgba(245, 180, 
 .tabs button { flex: 1; height: var(--tab-h); font-size: 15px; color: var(--muted); }
 .tabs button.active { color: var(--yellow-text); font-weight: 600; }
 .tabs button[data-view="urgent"].active { color: var(--red); }
+.tabs button[data-view="items"].active { color: #48484a; }
+.tabs button { -webkit-user-select: none; user-select: none; }
+@keyframes view-in { from { opacity: 0.4; } }
 .badge {
   display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px;
   background: var(--yellow); color: #fff; font-size: 13px; font-weight: 600; line-height: 20px; margin-inline-start: 4px;
@@ -237,7 +241,8 @@ body[data-view="shopping"] .fab { bottom: calc(var(--tab-h) + env(safe-area-inse
 }
 .rec-overlay.sent .orb-core { animation: pop 0.35s ease-out; }
 @keyframes pop { 0% { transform: scale(0.8); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
-.rec-overlay.sent .rec-review, .rec-overlay.sent .rec-time, .rec-overlay.sent .rec-msg { visibility: hidden; }
+.rec-overlay.sent .rec-review, .rec-overlay.sent .rec-time, .rec-overlay.sent .rec-controls { visibility: hidden; }
+.rec-overlay.sent .rec-msg { color: var(--text); font-size: 22px; font-weight: 600; animation: view-in 0.25s ease-out; }
 .rec-round.send svg rect { fill: #fff; stroke: none; }
 .rec-round.send .send-arrow { fill: #fff; stroke: none; }
 #rec-send svg { width: 34px; height: 34px; margin-left: 4px; }

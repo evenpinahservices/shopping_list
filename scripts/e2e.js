@@ -193,8 +193,9 @@ try {
   if (shots) await android.screenshot({ path: `${shots}/review.png` });
   await android.click('#rec-send');
   await android.locator('#rec-overlay.sent').waitFor();
+  await android.locator('#rec-msg', { hasText: 'Thanks for the feedback' }).waitFor();
   if (shots) await android.screenshot({ path: `${shots}/sent.png` });
-  await android.locator('#rec-overlay').waitFor({ state: 'hidden', timeout: 1500 }); // closes right away
+  await android.locator('#rec-overlay').waitFor({ state: 'hidden', timeout: 3000 }); // closes after ~2s
   await android.waitForTimeout(1500); // background upload
   const notes = await android.evaluate(async () =>
     (await (await fetch('/api/feedback', { headers: { 'x-passcode': localStorage.getItem('passcode') } })).json()).notes);
