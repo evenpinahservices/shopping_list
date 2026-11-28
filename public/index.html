@@ -31,7 +31,9 @@
     <section id="view-items" class="view">
       <header class="bar">
         <h1>Items</h1>
-        <button id="edit-toggle" class="link" aria-pressed="false">Edit</button>
+        <div class="bar-actions">
+          <button id="edit-toggle" class="link" aria-pressed="false">Edit</button>
+        </div>
       </header>
       <div class="search-wrap">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg>
@@ -80,10 +82,10 @@
     <form id="item-form" method="dialog">
       <h2 id="item-dialog-title">Edit item</h2>
       <label>Name <input id="f-name" dir="auto" required maxlength="200" /></label>
-      <label id="f-group-wrap">Group
+      <label id="f-group-wrap">Category
         <select id="f-group"></select>
       </label>
-      <label id="f-newgroup-wrap" hidden>New group name <input id="f-newgroup" dir="auto" /></label>
+      <label id="f-newgroup-wrap" hidden>New category name <input id="f-newgroup" dir="auto" maxlength="100" /></label>
       <label>Supermarket section <select id="f-aisle"></select></label>
       <div class="dialog-actions">
         <button type="button" id="f-delete" class="link danger">Delete</button>
@@ -94,6 +96,70 @@
     </form>
   </dialog>
 
+  <!-- Edit a category (Simcha's heading) -->
+  <dialog id="group-dialog">
+    <form id="group-form" method="dialog">
+      <h2>Edit category</h2>
+      <label>Name <input id="g-name" dir="auto" required maxlength="100" /></label>
+      <div class="move-row">
+        <button type="button" id="g-up" class="btn">↑ Move up</button>
+        <button type="button" id="g-down" class="btn">↓ Move down</button>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="g-delete" class="link danger">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="g-cancel" class="link">Cancel</button>
+        <button type="submit" class="link strong">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Feedback: floating record button + live recording overlay -->
+  <button id="fab-record" class="fab" aria-label="Record feedback" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+  </button>
+
+  <div id="rec-overlay" class="rec-overlay" hidden role="dialog" aria-modal="true" aria-label="Recording feedback">
+    <button id="rec-type" class="link rec-type">Type instead</button>
+    <div class="rec-stage">
+      <div class="rec-orb">
+        <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
+        <span class="orb-core">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+        </span>
+      </div>
+      <div id="rec-time" class="rec-time">0:00</div>
+      <div id="rec-wave" class="rec-wave" aria-hidden="true"></div>
+      <p id="rec-msg" class="rec-msg">Tell us what to fix or add</p>
+    </div>
+    <div class="rec-controls">
+      <button id="rec-cancel" class="rec-round cancel" aria-label="Cancel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>
+      </button>
+      <button id="rec-send" class="rec-round send" aria-label="Send">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Type a note + see sent notes -->
+  <dialog id="feedback-dialog">
+    <form id="feedback-form" method="dialog">
+      <div class="sheet-head">
+        <h2>Feedback</h2>
+        <button type="button" id="fb-close" class="link">Close</button>
+      </div>
+      <p class="hint flush">Found a bug or have an idea? Type it here, or use the 🎙 button to record.</p>
+      <label class="stack">Note <textarea id="fb-text" rows="3" dir="auto"></textarea></label>
+      <label class="stack">From <input id="fb-author" dir="auto" placeholder="Your name" maxlength="60" /></label>
+      <p id="fb-error" class="error" role="alert"></p>
+      <button type="submit" id="fb-send" class="btn primary wide">Send</button>
+      <h3 class="notes-title">Sent</h3>
+      <div id="fb-notes"></div>
+    </form>
+  </dialog>
+
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/feedback.js"></script>
 </body>
 </html>

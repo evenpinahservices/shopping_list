@@ -1,0 +1,77 @@
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { useMemoryDb } from '../lib/db.js';
+import { listItems, renameGroup, moveGroup, deleteGroup, moveItemToGroup, addItem } from '../lib/store.js';
+import { addFeedback, listFeedback, getAudio, deleteFeedback, transcribeAudio } from '../lib/feedback.js';
+import { homeGroups } from '../public/lists.js';
+
+process.env.ITEMS_FILE = new URL('./fixture-items.txt', import.meta.url).pathname;
+before(() => useMemoryDb());
+
+const groupNames = async () => homeGroups(await listItems()).map((g) => g.name);
+const namesIn = async (group) => (await listItems()).filter((i) => i.homeGroup === group).map((i) => i.name);
+
+test('rename a category keeps its items and position', async () => {
+  const before = await groupNames();
+  const items = await namesIn('Snacks');
+  await renameGroup('Snacks', 'Nosh 🍫');
+  const after = await groupNames();
+  assert.deepEqual(after, before.map((g) => (g === 'Snacks' ? 'Nosh 🍫' : g)));
+  assert.deepEqual(await namesIn('Nosh 🍫'), items);
+  await assert.rejects(renameGroup('Nosh 🍫', 'Drinks'), /already a category/);
+  await renameGroup('Nosh 🍫', 'Snacks');
+});
+
+test('move a category up and down', async () => {
+  const start = await groupNames(); // Breakfast, Lunch & Dinner, Snacks, Drinks, House
+  const allBefore = (await listItems()).map((i) => i.name);
+  await moveGroup('Drinks', 'up');
+  assert.deepEqual(await groupNames(), ['Breakfast', 'Lunch & Dinner', 'Drinks', 'Snacks', 'House']);
+  assert.deepEqual(await namesIn('Drinks'), ['Orange juice', 'Mineral water', 'קולה'], 'order inside kept');
+  await moveGroup('Breakfast', 'up'); // already first: no change
+  await moveGroup('Drinks', 'down');
+  assert.deepEqual(await groupNames(), start);
+  assert.deepEqual((await listItems()).map((i) => i.name), allBefore);
+});
+
+test('move an item to another category, and add a new category', async () => {
+  const milk = (await listItems()).find((i) => i.name === 'Milk');
+  await moveItemToGroup(milk.id, 'Drinks');
+  assert.deepEqual((await namesIn('Drinks')).at(-1), 'Milk');
+  await moveItemToGroup(milk.id, 'Breakfast');
+  assert.equal((await namesIn('Breakfast')).at(-1), 'Milk');
+
+  await addItem({ name: 'Batteries', homeGroup: 'Bits & bobs' });
+  assert.equal((await groupNames()).at(-1), 'Bits & bobs');
+  await deleteGroup('Bits & bobs');
+  assert.ok(!(await groupNames()).includes('Bits & bobs'));
+});
+
+test('feedback: voice note is stored and transcribed', async () => {
+  const audio = Buffer.from('fake audio bytes').toString('base64');
+  const note = await addFeedback({ audio, mime: 'audio/mp4', author: 'Simcha' }, async (buf, mime) => {
+    assert.equal(buf.toString(), 'fake audio bytes');
+    assert.equal(mime, 'audio/mp4');
+    return 'The milk should be in dairy';
+  });
+  assert.equal(note.transcript, 'The milk should be in dairy');
+  assert.equal(note.status, 'new');
+  assert.equal(note.hasAudio, true);
+  const { audio: back, mime } = await getAudio(note.id);
+  assert.equal(back.toString(), 'fake audio bytes');
+  assert.equal(mime, 'audio/mp4');
+});
+
+test('feedback: transcription failure still saves the note', async () => {
+  delete process.env.OPENAI_API_KEY;
+  const note = await addFeedback({ audio: Buffer.from('x').toString('base64'), mime: 'audio/webm' }, transcribeAudio);
+  assert.equal(note.transcript, null);
+  assert.match(note.transcribeError, /OPENAI_API_KEY/);
+  const typed = await addFeedback({ text: 'Add a dark mode' });
+  assert.equal(typed.hasAudio, false);
+  await assert.rejects(addFeedback({}), /Record a voice note or type/);
+  const list = await listFeedback();
+  assert.equal(list[0].text, 'Add a dark mode', 'newest first');
+  await deleteFeedback(typed.id);
+  assert.equal((await listFeedback()).length, 2);
+});

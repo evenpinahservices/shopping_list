@@ -13,7 +13,9 @@ const server = spawn('node', ['scripts/dev-server.js'], {
 });
 await new Promise((r) => server.stdout.once('data', r));
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'], // fake microphone (a beep)
+});
 const shots = process.env.SHOTS_DIR;
 const step = (m) => console.log('✓', m);
 try {
@@ -146,6 +148,59 @@ try {
   await iphone.click('#edit-toggle');
   assert.deepEqual(await itemOrder(iphone), original);
   step('add / rename / change aisle / delete keep the order');
+
+  // Categories: rename, move, new category, move item
+  await iphone.click('#edit-toggle');
+  await iphone.click('[data-group="Snacks"]');
+  await iphone.fill('#g-name', 'Nosh');
+  await iphone.click('#group-form button[type=submit]');
+  await iphone.locator('[data-group="Nosh"]').waitFor();
+  await iphone.click('[data-group="Nosh"]');
+  await iphone.click('#g-up');
+  await iphone.waitForFunction(() => [...document.querySelectorAll('#items-list .group h2')].map((h) => h.dataset.group).indexOf('Nosh') === 1);
+  await iphone.click('#g-cancel');
+  await iphone.click('[data-add=""]');
+  await iphone.fill('#f-newgroup', 'Party');
+  await iphone.fill('#f-name', 'Balloons');
+  await iphone.click('#item-form button[type=submit]');
+  await iphone.locator('[data-group="Party"]').waitFor();
+  await row(iphone, 'Bamba').locator('[data-edit]').click();
+  await iphone.selectOption('#f-group', 'Party');
+  await iphone.click('#item-form button[type=submit]');
+  await iphone.waitForFunction(() => {
+    const party = [...document.querySelectorAll('#items-list .group')].find((g) => g.querySelector('h2')?.dataset.group === 'Party');
+    return party && [...party.querySelectorAll('.label')].map((l) => l.textContent).join() === 'Balloons,Bamba';
+  });
+  await iphone.click('[data-group="Party"]');
+  iphone.once('dialog', (d) => d.accept());
+  await iphone.click('#g-delete');
+  await iphone.locator('[data-group="Party"]').waitFor({ state: 'detached' });
+  if (shots) await iphone.screenshot({ path: `${shots}/categories.png` });
+  await iphone.click('#edit-toggle');
+  step('categories: rename, move up, new category, move item, delete');
+
+  // Voice feedback via the floating button
+  await android.reload();
+  await android.click('.tabs [data-view=items]');
+  await android.click('#fab-record');
+  await android.locator('#rec-overlay:not([hidden])').waitFor();
+  await android.waitForFunction(() => document.querySelector('#rec-time').textContent === '0:02', null, { timeout: 8000 });
+  if (shots) await android.screenshot({ path: `${shots}/recording.png` });
+  await android.click('#rec-send');
+  await android.locator('#rec-overlay.sent').waitFor();
+  await android.locator('#rec-overlay').waitFor({ state: 'hidden', timeout: 5000 });
+  step('voice note recorded with live overlay and sent');
+
+  await android.click('#fab-record');
+  await android.click('#rec-type');
+  await android.fill('#fb-text', 'Please add a dark mode');
+  await android.fill('#fb-author', 'Simcha');
+  await android.click('#fb-send');
+  await android.locator('#fb-notes .note', { hasText: 'Please add a dark mode' }).waitFor();
+  assert.equal(await android.locator('#fb-notes .note').count(), 2);
+  await android.locator('#fb-notes .note', { hasText: 'Voice note' }).locator('[data-play]').waitFor();
+  if (shots) await android.screenshot({ path: `${shots}/feedback-sheet.png` });
+  step('typed note sent; both notes listed');
 
   console.log('\nAll end-to-end checks passed.');
 } finally {

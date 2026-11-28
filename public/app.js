@@ -112,7 +112,7 @@ function renderItems() {
       .map(
         (g) => `
       <div class="group">
-        <h2 dir="auto">${esc(g.name)}</h2>
+        <h2 dir="auto"${state.editMode ? ` class="tappable" data-group="${esc(g.name)}"` : ''}>${esc(g.name)}${state.editMode ? '<span class="edit-hint">Edit</span>' : ''}</h2>
         <div class="rows">
           ${g.items.map(itemRow).join('')}
           ${state.editMode ? `<button class="add-row" data-add="${esc(g.name)}">+ Add item to ${esc(g.name)}</button>` : ''}
@@ -120,7 +120,7 @@ function renderItems() {
       </div>`,
       )
       .join('') +
-    (state.editMode && !q ? `<div class="group"><div class="rows"><button class="add-row" data-add="">+ Add item to a new group</button></div></div>` : '') +
+    (state.editMode && !q ? `<div class="group"><div class="rows"><button class="add-row" data-add="">+ New category</button></div></div>` : '') +
     (!groups.length ? `<p class="empty">${q ? 'No items match.' : 'No items yet.'}</p>` : '');
 }
 
@@ -202,6 +202,7 @@ function renderBadges() {
 
 function setView(view) {
   state.view = view;
+  document.body.dataset.view = view;
   for (const v of ['items', 'shopping', 'urgent']) $(`#view-${v}`).hidden = v !== view;
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   window.scrollTo(0, 0);
@@ -222,6 +223,7 @@ function lock(message = '') {
   state.passcode = '';
   localStorage.removeItem('passcode');
   $('#app').hidden = true;
+  $('#fab-record').hidden = true;
   $('#lock').hidden = false;
   $('#lock-error').textContent = message;
   $('#passcode').focus();
@@ -230,6 +232,7 @@ function lock(message = '') {
 function showApp() {
   $('#lock').hidden = true;
   $('#app').hidden = false;
+  $('#fab-record').hidden = false;
 }
 
 $('#lock-form').addEventListener('submit', async (e) => {
@@ -268,6 +271,8 @@ $('#items-list').addEventListener('click', (e) => {
   }
   const add = e.target.closest('[data-add]');
   if (add) return openDialog(null, add.dataset.add);
+  const heading = e.target.closest('[data-group]');
+  if (heading) return openGroupDialog(heading.dataset.group);
   if (e.target.closest('[data-edit]')) openDialog(state.items.find((i) => i.id === Number(row.dataset.id)));
 });
 
@@ -319,22 +324,22 @@ let editing = null; // item being edited, or null when adding
 
 function openDialog(item, group = '') {
   editing = item;
-  $('#item-dialog-title').textContent = item ? 'Edit item' : 'Add item';
+  $('#item-dialog-title').textContent = item ? 'Edit item' : group === '' ? 'New category' : 'Add item';
+  if (item) group = item.homeGroup;
   $('#f-name').value = item?.name ?? '';
   $('#f-aisle').innerHTML =
     (item ? '' : '<option value="">Guess automatically</option>') +
     state.aisles.map((a) => `<option ${item?.aisle === a ? 'selected' : ''}>${esc(a)}</option>`).join('');
-  // Group only chosen when adding (moving items between groups would change Simcha's order).
-  $('#f-group-wrap').hidden = !!item;
   const groups = homeGroups(state.items).map((g) => g.name);
   $('#f-group').innerHTML =
     groups.map((g) => `<option ${g === group ? 'selected' : ''}>${esc(g)}</option>`).join('') +
-    `<option value="__new" ${group === '' ? 'selected' : ''}>New group…</option>`;
+    `<option value="__new" ${group === '' ? 'selected' : ''}>New category…</option>`;
   $('#f-newgroup').value = '';
-  $('#f-newgroup-wrap').hidden = !!item || $('#f-group').value !== '__new';
+  $('#f-newgroup-wrap').hidden = $('#f-group').value !== '__new';
   $('#f-delete').hidden = !item;
   dlg.showModal();
-  if (!item) $('#f-name').focus();
+  if (group === '' && !item) $('#f-newgroup').focus();
+  else if (!item) $('#f-name').focus();
 }
 
 $('#f-group').addEventListener('change', () => {
@@ -347,15 +352,22 @@ $('#item-form').addEventListener('submit', async (e) => {
   const name = $('#f-name').value.trim();
   if (!name) return;
   const aisle = $('#f-aisle').value;
+  const homeGroup = $('#f-group').value === '__new' ? $('#f-newgroup').value.trim() : $('#f-group').value;
+  if (!homeGroup) return $('#f-newgroup').focus();
   if (editing) {
     const patch = {};
     if (name !== editing.name) patch.name = name;
     if (aisle !== editing.aisle) patch.aisle = aisle;
+    const id = editing.id;
+    const moved = homeGroup !== editing.homeGroup;
     dlg.close();
-    if (Object.keys(patch).length) change(editing.id, patch);
+    if (Object.keys(patch).length) await change(id, patch);
+    if (moved) {
+      state.changeSeq++;
+      await send(async () => merge((await api('PATCH', { id, homeGroup })).items));
+      toast(`Moved to ${homeGroup}`);
+    }
   } else {
-    const homeGroup = $('#f-group').value === '__new' ? $('#f-newgroup').value.trim() : $('#f-group').value;
-    if (!homeGroup) return $('#f-newgroup').focus();
     dlg.close();
     state.changeSeq++;
     await send(async () => {
@@ -374,6 +386,57 @@ $('#f-delete').addEventListener('click', async () => {
   state.items = state.items.filter((i) => i.id !== id);
   render();
   await send(() => api('DELETE', null, `?id=${id}`));
+});
+
+// ---------- Category dialog ----------
+
+const gdlg = $('#group-dialog');
+let editingGroup = null;
+
+function openGroupDialog(name) {
+  editingGroup = name;
+  const groups = homeGroups(state.items);
+  const i = groups.findIndex((g) => g.name === name);
+  $('#g-name').value = name;
+  $('#g-up').disabled = i <= 0;
+  $('#g-down').disabled = i >= groups.length - 1;
+  $('#g-delete').textContent = `Delete (${groups[i]?.items.length ?? 0} items)`;
+  gdlg.showModal();
+}
+
+// Category changes come back as the whole list.
+async function groupChange(body, query = '') {
+  state.changeSeq++;
+  await send(async () => {
+    const { items } = await api(query ? 'DELETE' : 'PATCH', query ? null : body, query);
+    state.items = items;
+    render();
+  });
+}
+
+$('#g-cancel').addEventListener('click', () => gdlg.close());
+$('#g-up').addEventListener('click', async () => {
+  await groupChange({ moveGroup: { name: editingGroup, direction: 'up' } });
+  gdlg.close();
+  openGroupDialog(editingGroup);
+});
+$('#g-down').addEventListener('click', async () => {
+  await groupChange({ moveGroup: { name: editingGroup, direction: 'down' } });
+  gdlg.close();
+  openGroupDialog(editingGroup);
+});
+$('#group-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const to = $('#g-name').value.trim();
+  if (!to) return;
+  gdlg.close();
+  if (to !== editingGroup) await groupChange({ renameGroup: { from: editingGroup, to } });
+});
+$('#g-delete').addEventListener('click', async () => {
+  const count = state.items.filter((i) => i.homeGroup === editingGroup).length;
+  if (!confirm(`Delete the category “${editingGroup}” and its ${count} item(s)?`)) return;
+  gdlg.close();
+  await groupChange(null, `?group=${encodeURIComponent(editingGroup)}`);
 });
 
 // ---------- Sync ----------

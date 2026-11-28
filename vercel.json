@@ -1,5 +1,8 @@
 {
   "functions": {
-    "api/items.js": { "includeFiles": "items.txt" }
-  }
+    "api/items.js": {
+      "includeFiles": "items.txt"
+    }
+  },
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)feedback'"
 }

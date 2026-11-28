@@ -15,6 +15,8 @@ A simple, mobile-first shopping list for two phones. Plain HTML/JS frontend, one
 | `lib/parse.js` | Reads `items.txt`. A line starting with `•` is a heading; every other line is an item. |
 | `lib/store.js` | Database queries (create the table, seed, list, update, add, delete). |
 | `api/items.js` | The only API endpoint, protected by the household passcode. |
+| `api/feedback.js`, `lib/feedback.js` | Voice/typed feedback notes, transcribed with OpenAI. |
+| `feedback/REPORT.md` | Feedback report, updated daily by a scheduled task. |
 | `public/` | The app: `index.html`, `app.js`, `style.css`, PWA manifest, service worker and icons. |
 
 ## Run locally
@@ -40,8 +42,16 @@ To start over from `items.txt`, delete the `.local-db` folder.
 4. Redeploy. The first time the app is opened, it creates the table and loads `items.txt`.
 5. On each phone, open the site and add it to the home screen. On iPhone: Safari → Share → *Add to Home Screen*. On Android: Chrome → ⋮ → *Install app*.
 
+## Feedback (voice notes)
+
+- The 🎙 button (bottom right) records a voice note. **Type instead** opens a sheet for typed notes and the list of sent notes.
+- Notes are saved in the `feedback` table. If `OPENAI_API_KEY` is set in Vercel, voice notes are transcribed when they're sent (model `whisper-1` by default; set `TRANSCRIBE_MODEL` to change it). Without a key the audio is still saved.
+- Every evening a scheduled Claude task copies new notes into `feedback/REPORT.md` and marks them `reported`. Commits that only touch `feedback/` don't redeploy the site.
+- To work through them, ask Claude to "work through feedback/REPORT.md".
+
 ## Changing things
 
 - **Supermarket sections**: edit `AISLES` in `lib/aisles.js` (the order there is the walking order).
-- **Moving an item to a different section**: in the app, Items → Edit → tap the item.
+- **Moving an item to a different section or category**: in the app, Items → Edit → tap the item.
+- **Categories** (Simcha's headings): Items → Edit → tap a heading to rename, move up/down or delete it; **+ New category** at the bottom.
 - **Reloading `items.txt` into a live database**: run `DELETE FROM items; DELETE FROM meta;` in the Neon SQL editor, then open the app. ⚠️ This clears all ticks.

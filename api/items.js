@@ -1,63 +1,42 @@
-import crypto from 'node:crypto';
-import { listItems, updateItems, addItem, deleteItem, HttpError } from '../lib/store.js';
+import {
+  listItems, updateItems, addItem, deleteItem,
+  renameGroup, moveGroup, deleteGroup, moveItemToGroup,
+} from '../lib/store.js';
 import { AISLES } from '../lib/aisles.js';
+import { endpoint, readBody, send } from '../lib/http.js';
 
 // Single endpoint:
 //   GET    /api/items            -> { items, aisles }
 //   POST   /api/items            { name, homeGroup, aisle? }      -> { item }
 //   PATCH  /api/items            { id | ids, yellow?, red?, bought?, name?, aisle? } -> { items }
 //   DELETE /api/items?id=123     -> { ok }
-// Every request needs header  x-passcode: <HOUSEHOLD_PASSCODE>
-export default async function handler(req, res) {
-  try {
-    checkPasscode(req);
-    const url = new URL(req.url, 'http://x');
-    switch (req.method) {
-      case 'GET':
-        return send(res, 200, { items: await listItems(), aisles: AISLES });
-      case 'POST':
-        return send(res, 201, { item: await addItem(await readBody(req)) });
-      case 'PATCH': {
-        const { id, ids, ...patch } = await readBody(req);
-        return send(res, 200, { items: await updateItems(ids ?? id, patch) });
-      }
-      case 'DELETE':
-        await deleteItem(url.searchParams.get('id'));
-        return send(res, 200, { ok: true });
-      default:
-        return send(res, 405, { error: 'Method not allowed' });
+// Categories (Simcha's headings):
+//   PATCH  /api/items  { renameGroup: { from, to } }        -> { items }  (all items)
+//   PATCH  /api/items  { moveGroup: { name, direction } }   -> { items }  (direction 'up' | 'down')
+//   PATCH  /api/items  { id, homeGroup }                     -> { items }  (move item to end of that category)
+//   DELETE /api/items?group=Name                             -> { items }  (deletes the category and its items)
+export default endpoint(async (req, res, url) => {
+  switch (req.method) {
+    case 'GET':
+      return send(res, 200, { items: await listItems(), aisles: AISLES });
+    case 'POST':
+      return send(res, 201, { item: await addItem(await readBody(req)) });
+    case 'PATCH': {
+      const { id, ids, renameGroup: rename, moveGroup: move, homeGroup, ...patch } = await readBody(req);
+      if (rename) return send(res, 200, { items: await renameGroup(rename.from, rename.to) });
+      if (move) return send(res, 200, { items: await moveGroup(move.name, move.direction) });
+      let items = [];
+      if (homeGroup !== undefined) items = await moveItemToGroup(id, homeGroup);
+      if (Object.keys(patch).length) items = await updateItems(ids ?? id, patch);
+      return send(res, 200, { items });
     }
-  } catch (e) {
-    if (e instanceof HttpError) return send(res, e.status, { error: e.message });
-    console.error(e);
-    return send(res, 500, { error: 'Server error' });
+    case 'DELETE':
+      if (url.searchParams.has('group')) {
+        return send(res, 200, { items: await deleteGroup(url.searchParams.get('group')) });
+      }
+      await deleteItem(url.searchParams.get('id'));
+      return send(res, 200, { ok: true });
+    default:
+      return send(res, 405, { error: 'Method not allowed' });
   }
-}
-
-function checkPasscode(req) {
-  const expected = process.env.HOUSEHOLD_PASSCODE;
-  if (!expected) throw new HttpError(500, 'HOUSEHOLD_PASSCODE is not set on the server');
-  const given = String(req.headers['x-passcode'] ?? '');
-  const a = crypto.createHash('sha256').update(given).digest();
-  const b = crypto.createHash('sha256').update(expected).digest();
-  if (!crypto.timingSafeEqual(a, b)) throw new HttpError(401, 'Wrong passcode');
-}
-
-async function readBody(req) {
-  if (req.body && typeof req.body === 'object') return req.body; // Vercel pre-parses JSON
-  if (typeof req.body === 'string') return JSON.parse(req.body || '{}');
-  let raw = '';
-  for await (const chunk of req) raw += chunk;
-  try {
-    return JSON.parse(raw || '{}');
-  } catch {
-    throw new HttpError(400, 'Invalid JSON');
-  }
-}
-
-function send(res, status, data) {
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify(data));
-}
+});
