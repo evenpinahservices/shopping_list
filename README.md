@@ -16,7 +16,7 @@ A simple, mobile-first shopping list for two phones. Plain HTML/JS frontend, one
 | `lib/store.js` | Database queries (create the table, seed, list, update, add, delete). |
 | `api/items.js` | The only API endpoint, protected by the household passcode. |
 | `api/feedback.js`, `lib/feedback.js` | Voice/typed feedback notes, transcribed with OpenAI. |
-| `feedback/REPORT.md` | Feedback report, updated daily by a scheduled task. |
+| `feedback/REPORT.md` | Feedback report, written by Claude when the bugs are pulled. |
 | `public/` | The app: `index.html`, `app.js`, `style.css`, PWA manifest, service worker and icons. |
 
 ## Run locally
@@ -45,9 +45,9 @@ To start over from `items.txt`, delete the `.local-db` folder.
 ## Feedback (voice notes)
 
 - The yellow 🎙 button (bottom right) records a voice note with a live overlay; the words appear as you speak (phone speech recognition). Tap ■ to stop, fix the words (OpenAI's transcript replaces the live words unless you've started editing), then send. If the phone can't record, it opens as a text box.
-- Notes are saved in the `feedback` table. If `OPENAI_API_KEY` is set in Vercel, voice notes are transcribed when they're sent (model `whisper-1` by default; set `TRANSCRIBE_MODEL` to change it). Without a key the audio is still saved.
-- Every evening a scheduled Claude task copies new notes into `feedback/REPORT.md` and marks them `reported`. Commits that only touch `feedback/` don't redeploy the site.
-- To work through them, ask Claude to "work through feedback/REPORT.md".
+- Pressing send saves the note straight into the `feedback` table: time, device (e.g. "iPhone · Safari"), the audio, OpenAI's transcript and the edited text. Status goes `new` → `reported` → `done`.
+- Transcription uses `OPENAI_API_KEY` and `TRANSCRIBE_MODEL` (set in Vercel). Without a key the audio is still saved.
+- To fix things, ask Claude to "pull the bugs": it reads new notes from the database (Neon connector), writes them into `feedback/REPORT.md`, and works through them.
 
 ## Changing things
 

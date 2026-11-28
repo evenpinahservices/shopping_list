@@ -1,8 +1,8 @@
 # Feedback report
 
-Bugs and ideas sent from the app (🎙 button or "Type instead").
-A scheduled task copies new notes here once a day and marks them "In report" in the app.
-When one is fixed, move it to **Done** and set its status to `done` in the `feedback` table.
+Bugs and ideas sent from the app's 🎙 button. They're saved in the `feedback` table the moment they're sent.
+When asked to "pull the bugs", Claude copies new notes here (status `new` → `reported`).
+When one is fixed, it moves to **Done** and its status is set to `done`.
 
 ## Open
 
