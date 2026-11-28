@@ -91,5 +91,5 @@ test('passcode accepted as x-passcode or Bearer token', () => {
   checkPasscode({ headers: { 'x-passcode': 'secret' } });
   checkPasscode({ headers: { authorization: 'Bearer secret' } });
   assert.throws(() => checkPasscode({ headers: { authorization: 'Bearer nope' } }), /Wrong passcode/);
-  assert.throws(() => checkPasscode({ headers: {} }), /Wrong passcode/);
+  assert.throws(() => checkPasscode({ headers: {} }), /No passcode sent/);
 });
