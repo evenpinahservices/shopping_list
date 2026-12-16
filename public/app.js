@@ -309,6 +309,12 @@ $('#urgent-list').addEventListener('click', (e) => {
   setTimeout(() => change(Number(b.closest('.row').dataset.id), { red: false }), 250);
 });
 
+// Add something that isn't on the list yet (e.g. Doritos) straight onto the shopping / urgent list.
+// It's saved under a category on Items too, so it can be ticked again next time.
+const firstGroup = () => homeGroups(state.items)[0]?.name ?? '';
+$('#add-shopping').addEventListener('click', () => openDialog(null, firstGroup(), { yellow: true }));
+$('#add-urgent').addEventListener('click', () => openDialog(null, firstGroup(), { red: true }));
+
 // SMS
 $('#sms-number').value = localStorage.getItem('smsNumber') || '';
 $('#sms-form').addEventListener('submit', (e) => {
@@ -329,10 +335,14 @@ $('#sms-form').addEventListener('submit', (e) => {
 
 const dlg = $('#item-dialog');
 let editing = null; // item being edited, or null when adding
+let addTo = {}; // { yellow: true } or { red: true } when adding from the Shopping / Urgent tab
 
-function openDialog(item, group = '') {
+function openDialog(item, group = '', list = {}) {
   editing = item;
-  $('#item-dialog-title').textContent = item ? 'Edit item' : group === '' ? 'New category' : 'Add item';
+  addTo = list;
+  $('#item-dialog-title').textContent = item
+    ? 'Edit item'
+    : list.yellow ? 'Add to shopping list' : list.red ? 'Add to urgent' : group === '' ? 'New category' : 'Add item';
   if (item) group = item.homeGroup;
   $('#f-name').value = item?.name ?? '';
   $('#f-aisle').innerHTML =
@@ -379,7 +389,7 @@ $('#item-form').addEventListener('submit', async (e) => {
     dlg.close();
     state.changeSeq++;
     await send(async () => {
-      const { item } = await api('POST', { name, homeGroup, aisle: aisle || undefined });
+      const { item } = await api('POST', { name, homeGroup, aisle: aisle || undefined, ...addTo });
       merge([item]);
       toast(`Added “${item.name}” (${item.aisle})`);
     });

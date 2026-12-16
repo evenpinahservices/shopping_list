@@ -1,7 +1,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { useMemoryDb } from '../lib/db.js';
-import { listItems, renameGroup, moveGroup, deleteGroup, moveItemToGroup, addItem } from '../lib/store.js';
+import { listItems, renameGroup, moveGroup, deleteGroup, moveItemToGroup, addItem, deleteItem } from '../lib/store.js';
 import { addFeedback, listFeedback, getAudio, deleteFeedback, transcribeAudio, setFeedbackStatus, transcribeOnly, describeDevice } from '../lib/feedback.js';
 import { checkPasscode } from '../lib/http.js';
 import { homeGroups } from '../public/lists.js';
@@ -46,6 +46,26 @@ test('move an item to another category, and add a new category', async () => {
   assert.equal((await groupNames()).at(-1), 'Bits & bobs');
   await deleteGroup('Bits & bobs');
   assert.ok(!(await groupNames()).includes('Bits & bobs'));
+});
+
+test('add a new item straight onto the shopping or urgent list', async () => {
+  const doritos = await addItem({ name: 'Doritos', homeGroup: 'Snacks', yellow: true });
+  assert.equal(doritos.yellow, true);
+  assert.equal(doritos.red, false);
+  assert.equal(doritos.redAddedAt, null);
+  assert.equal((await namesIn('Snacks')).at(-1), 'Doritos', 'also kept on Items for next time');
+
+  const nappies = await addItem({ name: 'Nappies', homeGroup: 'House', red: true });
+  assert.equal(nappies.red, true);
+  assert.equal(nappies.yellow, false);
+  assert.ok(nappies.redAddedAt, 'urgent time is set so it sorts with the others');
+
+  const plain = await addItem({ name: 'Foil', homeGroup: 'House' });
+  assert.equal(plain.yellow, false);
+  assert.equal(plain.red, false);
+  await assert.rejects(addItem({ name: 'X', homeGroup: 'House', red: 'yes' }), /true or false/);
+
+  for (const it of [doritos, nappies, plain]) await deleteItem(it.id);
 });
 
 test('feedback: voice note is stored and transcribed', async () => {
