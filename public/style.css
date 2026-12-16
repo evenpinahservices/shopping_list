@@ -76,6 +76,7 @@ input:focus, select:focus { outline: none; box-shadow: 0 0 0 2px rgba(245, 180, 
 .tappable { cursor: pointer; user-select: none; -webkit-user-select: none; }
 .row.done .label { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(142, 142, 147, 0.7); }
 .add-row { width: 100%; text-align: start; color: var(--yellow-text); padding: 12px 20px; min-height: 48px; }
+.add-row.red-text { color: var(--red); }
 .empty { text-align: center; color: var(--muted); padding: 56px 32px; line-height: 1.5; }
 
 /* ---------- Notes-style round checkbox ---------- */
