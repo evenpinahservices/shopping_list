@@ -311,7 +311,12 @@ $('#urgent-list').addEventListener('click', (e) => {
 
 // Add something that isn't on the list yet (e.g. Doritos) straight onto the shopping / urgent list.
 // It's saved under a category on Items too, so it can be ticked again next time.
-const firstGroup = () => homeGroups(state.items)[0]?.name ?? '';
+// Starts on Simcha's “One off” category if there is one.
+const firstGroup = () => {
+  const names = homeGroups(state.items).map((g) => g.name);
+  return names.find((n) => /^one[\s-]?offs?$/i.test(n.trim())) ?? names[0] ?? '';
+};
+$('#add-item').addEventListener('click', () => openDialog(null, firstGroup()));
 $('#add-shopping').addEventListener('click', () => openDialog(null, firstGroup(), { yellow: true }));
 $('#add-urgent').addEventListener('click', () => openDialog(null, firstGroup(), { red: true }));
 

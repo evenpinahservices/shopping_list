@@ -155,7 +155,8 @@ dialog label input, dialog label select { color: var(--text); }
 .spacer { flex: 1; }
 
 /* ---------- Header actions ---------- */
-.bar-actions { display: flex; gap: 14px; }
+.bar-actions { display: flex; gap: 14px; align-items: center; }
+.bar-actions .link { white-space: nowrap; }
 
 /* ---------- Feedback sheet (typed notes + history) ---------- */
 .sheet-head { display: flex; justify-content: space-between; align-items: center; }
@@ -223,7 +224,7 @@ body[data-view="shopping"] .fab { bottom: calc(var(--tab-h) + env(safe-area-inse
 @keyframes blink { 50% { opacity: 0; } }
 .rec-wave { display: flex; align-items: center; gap: 3px; height: 48px; }
 .rec-wave i { display: block; width: 4px; height: 4px; border-radius: 2px; background: var(--yellow-text); opacity: 0.85; transition: height 0.06s linear; }
-.rec-msg { color: var(--muted); margin: 0; text-align: center; min-height: 1.3em; }
+.rec-msg { white-space: pre-line; max-height: 50vh; overflow: hidden; color: var(--muted); margin: 0; text-align: center; min-height: 1.3em; }
 .rec-controls { display: flex; justify-content: space-between; align-items: center; padding: 0 12px; }
 .rec-round { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; }
 .rec-round svg { width: 28px; height: 28px; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

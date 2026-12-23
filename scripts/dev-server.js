@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import itemsHandler from '../api/items.js';
 import feedbackHandler from '../api/feedback.js';
+import voiceListHandler from '../api/voice-list.js';
 
 process.env.HOUSEHOLD_PASSCODE ??= '1234';
 const PORT = Number(process.env.PORT) || 3000;
@@ -19,6 +20,7 @@ http
   .createServer((req, res) => {
     if (req.url.startsWith('/api/items')) return itemsHandler(req, res);
     if (req.url.startsWith('/api/feedback')) return feedbackHandler(req, res);
+    if (req.url.startsWith('/api/voice-list')) return voiceListHandler(req, res);
     const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     let file = path.join(ROOT, pathname === '/' ? 'index.html' : pathname);
     if (!file.startsWith(ROOT) || !fs.existsSync(file)) file = path.join(ROOT, 'index.html');

@@ -6,9 +6,9 @@ When one is fixed, it moves to **Done** and its status is set to `done`.
 
 ## Open
 
-### #5 · 2026-11-29 · iPhone · Safari · small change: built on `claude/feedback-2026-12-16`
+### #5 · 2026-11-29 · iPhone · Safari · small change: built on `claude/wizardly-wozniak-8bp8qw`
 **Asked:** add things that aren't on the standard list (e.g. Doritos) straight onto the shopping list, yellow or red, by hand.
-**Done:** the Shopping and Urgent tabs now have a **+ Add item** button at the bottom. It opens the usual Add dialog (name, category, section) and the new item goes straight onto that list (yellow or red). It's also saved on Items under the chosen category, so it can be ticked again next time. The category starts on the first one (Vegetables); she can pick another. Test added in `test/features.test.js`.
+**Done:** the Shopping and Urgent tabs now have a **+ Add item** button at the bottom. It opens the usual Add dialog (name, category, section) and the new item goes straight onto that list (yellow or red). It's also saved on Items under the chosen category, so it can be ticked again next time. Test added in `test/features.test.js`. **+ Add** at the top of Items does the same without ticking anything. The category starts on “One off” if there is one.
 **For Natanel:** if she wants one-off items that vanish after **Finish shop** and never appear on Items, that needs a new database column. Say if you want it.
 
 ### #2 · 2026-11-28 · Windows · Chrome · needs Natanel's decision

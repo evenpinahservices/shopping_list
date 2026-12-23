@@ -6,7 +6,7 @@ import { endpoint, readBody, send } from '../lib/http.js';
 //   GET    /api/feedback?audio=12   -> the recording (audio bytes)
 //   PATCH  /api/feedback            { ids: [..], status: 'reported' | 'done' | 'new' } -> { notes }
 //   POST   /api/feedback            { audio?: base64, mime?, text?, author?, transcript? } -> { note }
-//   POST   /api/feedback?transcribe=1  { audio: base64, mime } -> { text, error? }   (nothing saved)
+//   POST   /api/feedback?transcribe=1  { audio: base64, mime, kind?: 'list' } -> { text, error? }   (nothing saved)
 //   DELETE /api/feedback?id=12      -> { ok }
 export default endpoint(async (req, res, url) => {
   switch (req.method) {

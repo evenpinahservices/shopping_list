@@ -1,5 +1,7 @@
 // Feedback: a floating mic button records a voice note with a live, voice-reactive overlay.
 // If recording isn't possible, the same screen opens as a text box to type into.
+// The same recorder also does the voice list (mode 'list'): speak, tap send, and the
+// server texts the list to Natanel (api/voice-list.js).
 const $ = (sel) => document.querySelector(sel);
 const MAX_SECONDS = 180;
 const BARS = 28;
@@ -9,8 +11,8 @@ const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
-async function api(method, body, query = '') {
-  const res = await fetch(`/api/feedback${query}`, {
+async function api(method, body, query = '', path = 'feedback') {
+  const res = await fetch(`/api/${path}${query}`, {
     method,
     headers: { 'Content-Type': 'application/json', 'x-passcode': passcode() },
     body: body ? JSON.stringify(body) : undefined,
@@ -47,6 +49,8 @@ wave.innerHTML = '<i></i>'.repeat(BARS);
 const bars = [...wave.children];
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 
+let mode = 'feedback'; // or 'list'
+let attempt = 0; // bumps on every open/cancel, so a cancelled list is never sent
 let rec = null; // active recording
 let review = null; // { blob, mime, transcript, edited }
 let speech = null; // live speech recognition
@@ -98,16 +102,23 @@ function stopLiveWords() {
   try { s?.stop(); } catch {}
 }
 
-async function startRecording() {
-  if (rec || review) return;
+async function startRecording(newMode) {
+  if (rec || review || !overlay.hidden) return;
+  mode = newMode;
+  attempt++;
+  const list = mode === 'list';
+  $('#rec-review-label').textContent = list
+    ? 'Check the list, with a comma between items'
+    : 'Check the words and fix anything before sending';
   overlay.className = 'rec-overlay';
   overlay.hidden = false;
   $('#rec-time').textContent = '0:00';
-  setMsg('Tell us what to fix or add');
+  setMsg(list ? 'Say your shopping list, then tap send' : 'Tell us what to fix or add');
   $('#rec-review').hidden = true;
-  $('#rec-stop').hidden = false;
+  $('#rec-stop').hidden = list;
   $('#rec-stop').disabled = true;
-  $('#rec-send').hidden = true;
+  $('#rec-send').hidden = !list; // a list sends in one tap, no review step
+  $('#rec-send').disabled = true;
   bars.forEach((b) => (b.style.height = '4px'));
 
   const mime = pickMime();
@@ -142,6 +153,7 @@ async function startRecording() {
   recorder.ondataavailable = (e) => e.data.size && rec?.chunks.push(e.data);
   recorder.start(250);
   $('#rec-stop').disabled = false;
+  $('#rec-send').disabled = false;
 
   if (ctx) {
     ctx.resume?.();
@@ -155,7 +167,7 @@ async function startRecording() {
   rec.timer = setInterval(() => {
     const sec = (Date.now() - rec.startedAt) / 1000;
     $('#rec-time').textContent = fmt(sec);
-    if (sec >= MAX_SECONDS) stopAndReview();
+    if (sec >= MAX_SECONDS) (mode === 'list' ? stopAndSendList : stopAndReview)();
   }, 200);
 }
 
@@ -207,6 +219,7 @@ function closeOverlay() {
 }
 
 async function cancelRecording() {
+  attempt++;
   await stopStream();
   closeOverlay();
 }
@@ -250,8 +263,55 @@ async function stopAndReview() {
   }
 }
 
+// Voice list: stop, turn it into words, and text it straight away.
+async function stopAndSendList() {
+  if (!rec) return;
+  const mine = attempt;
+  $('#rec-send').disabled = true;
+  setMsg('Sending…');
+  const live = liveText();
+  const result = await stopStream();
+  if (attempt !== mine) return;
+  if (!result || result.seconds < 1 || !result.blob.size) {
+    setMsg('That was too short. Try again.');
+    setTimeout(() => attempt === mine && closeOverlay(), 1400);
+    return;
+  }
+  let text = live;
+  try {
+    const body = { audio: await blobToBase64(result.blob), mime: result.mime, kind: 'list' };
+    text = (await api('POST', body, '?transcribe=1')).text || live;
+  } catch {
+    /* keep the live words */
+  }
+  if (attempt !== mine) return;
+  if (!text) return openTypeOnly('Couldn’t make out the words. Type the list instead.');
+  sendList(text);
+}
+
+// If the text doesn't go, the words stay on screen to try again.
+async function sendList(text) {
+  const mine = attempt;
+  review = null;
+  $('#rec-send').disabled = true;
+  $('#rec-cancel').disabled = true; // too late to cancel once it's going out
+  setMsg('Sending…');
+  try {
+    const { message } = await api('POST', { text }, '', 'voice-list');
+    $('#rec-live').textContent = '';
+    overlay.classList.add('sent');
+    $('#rec-text').blur();
+    setMsg(`Sent ✓\n${message.split('\n').slice(1).join('\n')}`);
+    setTimeout(() => attempt === mine && closeOverlay(), 3000);
+  } catch (e) {
+    openTypeOnly(`The list didn’t send: ${e.message}.`, text);
+  } finally {
+    $('#rec-cancel').disabled = false;
+  }
+}
+
 // No recording possible: same screen, just a text box.
-function openTypeOnly(message) {
+function openTypeOnly(message, text = '') {
   review = { blob: null, mime: null, transcript: null, edited: true };
   overlay.classList.add('review');
   $('#rec-stop').hidden = true;
@@ -259,7 +319,8 @@ function openTypeOnly(message) {
   $('#rec-send').disabled = false;
   $('#rec-review').hidden = false;
   $('#rec-improving').hidden = true;
-  $('#rec-text').value = '';
+  $('#rec-text').value = text;
+  $('#rec-live').textContent = '';
   setMsg(message);
   $('#rec-text').focus();
 }
@@ -267,6 +328,7 @@ function openTypeOnly(message) {
 // Show the tick, close straight away, and upload in the background.
 // If the upload fails, a message pops up for a few seconds.
 function sendReview() {
+  if (mode === 'list' && rec) return stopAndSendList();
   if (!review) return;
   const current = review;
   const text = $('#rec-text').value.trim();
@@ -274,6 +336,7 @@ function sendReview() {
     $('#rec-text').focus();
     return;
   }
+  if (mode === 'list') return sendList(text);
   review = null;
   overlay.classList.add('sent');
   $('#rec-send').disabled = true;
@@ -308,7 +371,8 @@ function popup(message) {
   }, 4500);
 }
 
-$('#fab-record').addEventListener('click', startRecording);
+$('#fab-record').addEventListener('click', () => startRecording('feedback'));
+document.querySelectorAll('[data-voice-list]').forEach((b) => b.addEventListener('click', () => startRecording('list')));
 $('#rec-cancel').addEventListener('click', cancelRecording);
 $('#rec-stop').addEventListener('click', stopAndReview);
 $('#rec-send').addEventListener('click', sendReview);

@@ -16,6 +16,7 @@ A simple, mobile-first shopping list for two phones. Plain HTML/JS frontend, one
 | `lib/store.js` | Database queries (create the table, seed, list, update, add, delete). |
 | `api/items.js` | The only API endpoint, protected by the household passcode. |
 | `api/feedback.js`, `lib/feedback.js` | Voice/typed feedback notes, transcribed with OpenAI. |
+| `api/voice-list.js`, `lib/voicelist.js` | Texts a spoken shopping list to Natanel with Twilio. |
 | `feedback/REPORT.md` | Feedback report, written by Claude when the bugs are pulled. |
 | `public/` | The app: `index.html`, `app.js`, `style.css`, PWA manifest, service worker and icons. |
 
@@ -48,6 +49,18 @@ To start over from `items.txt`, delete the `.local-db` folder.
 - Pressing send saves the note straight into the `feedback` table: time, device (e.g. "iPhone · Safari"), the audio, OpenAI's transcript and the edited text. Status goes `new` → `reported` → `done`.
 - Transcription uses `OPENAI_API_KEY` and `TRANSCRIBE_MODEL` (set in Vercel). Without a key the audio is still saved.
 - To fix things, ask Claude to "pull the bugs": it reads new notes from the database (Neon connector), writes them into `feedback/REPORT.md`, and works through them.
+
+## Voice list (texted to Natanel)
+
+**🎙 Send list** (top of Items and Shopping) records a shopping list. Tapping send turns it into words and texts it, one item per line. If the text fails, the words stay on screen to try again. It doesn't tick anything in the app.
+
+Set these in Vercel (Production), then redeploy:
+
+- `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`: from the Twilio console
+- `TWILIO_FROM`: the Twilio number, e.g. `+12295550100`
+- `SMS_TO`: the phone that gets the lists, e.g. `+972541234567`
+
+In the Twilio console, the recipient's country must be ticked under Messaging → Settings → Geo permissions (otherwise error 21408).
 
 ## Changing things
 

@@ -32,6 +32,8 @@
       <header class="bar">
         <h1>Items</h1>
         <div class="bar-actions">
+          <button class="link" data-voice-list>🎙 Send list</button>
+          <button id="add-item" class="link">+ Add</button>
           <button id="edit-toggle" class="link" aria-pressed="false">Edit</button>
         </div>
       </header>
@@ -47,7 +49,10 @@
     <section id="view-shopping" class="view" hidden>
       <header class="bar">
         <h1>Shopping</h1>
-        <span id="shop-total" class="muted"></span>
+        <div class="bar-actions">
+          <span id="shop-total" class="muted"></span>
+          <button class="link" data-voice-list>🎙 Send list</button>
+        </div>
       </header>
       <div id="shopping-list"></div>
       <div class="rows"><button class="add-row" id="add-shopping">+ Add item</button></div>
@@ -121,7 +126,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
   </button>
 
-  <div id="rec-overlay" class="rec-overlay" hidden role="dialog" aria-modal="true" aria-label="Recording feedback">
+  <div id="rec-overlay" class="rec-overlay" hidden role="dialog" aria-modal="true" aria-label="Voice recording">
     <div class="rec-stage">
       <div class="rec-orb">
         <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
@@ -134,7 +139,7 @@
       <p id="rec-msg" class="rec-msg">Tell us what to fix or add</p>
       <p id="rec-live" class="rec-live" dir="auto" aria-live="polite"></p>
       <div id="rec-review" class="rec-review" hidden>
-        <label for="rec-text" class="rec-review-label">Check the words and fix anything before sending</label>
+        <label for="rec-text" id="rec-review-label" class="rec-review-label">Check the words and fix anything before sending</label>
         <textarea id="rec-text" rows="5" dir="auto" placeholder="Type what you said…"></textarea>
         <span id="rec-improving" class="muted" hidden>Improving the transcript…</span>
       </div>
