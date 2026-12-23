@@ -1,7 +1,9 @@
 // Feedback: a floating mic button records a voice note with a live, voice-reactive overlay.
 // If recording isn't possible, the same screen opens as a text box to type into.
 // The same recorder also does the voice list (mode 'list'): speak, tap send, and the
-// server texts the list to Natanel (api/voice-list.js).
+// phone's Messages app opens with the list written, like the Urgent tab.
+import { normalizeIsraeliNumber, smsLink, splitList, listMessage } from './sms.js';
+
 const $ = (sel) => document.querySelector(sel);
 const MAX_SECONDS = 180;
 const BARS = 28;
@@ -11,8 +13,8 @@ const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
-async function api(method, body, query = '', path = 'feedback') {
-  const res = await fetch(`/api/${path}${query}`, {
+async function api(method, body, query = '') {
+  const res = await fetch(`/api/feedback${query}`, {
     method,
     headers: { 'Content-Type': 'application/json', 'x-passcode': passcode() },
     body: body ? JSON.stringify(body) : undefined,
@@ -263,12 +265,12 @@ async function stopAndReview() {
   }
 }
 
-// Voice list: stop, turn it into words, and text it straight away.
+// Voice list: stop, turn it into words, and open it in Messages.
 async function stopAndSendList() {
   if (!rec) return;
   const mine = attempt;
   $('#rec-send').disabled = true;
-  setMsg('Sending…');
+  setMsg('Writing your list…');
   const live = liveText();
   const result = await stopStream();
   if (attempt !== mine) return;
@@ -289,26 +291,21 @@ async function stopAndSendList() {
   sendList(text);
 }
 
-// If the text doesn't go, the words stay on screen to try again.
-async function sendList(text) {
-  const mine = attempt;
-  review = null;
-  $('#rec-send').disabled = true;
-  $('#rec-cancel').disabled = true; // too late to cancel once it's going out
-  setMsg('Sending…');
-  try {
-    const { message } = await api('POST', { text }, '', 'voice-list');
-    $('#rec-live').textContent = '';
-    overlay.classList.add('sent');
-    $('#rec-text').blur();
-    setMsg(`Sent ✓\n${message.split('\n').slice(1).join('\n')}`);
-    setTimeout(() => attempt === mine && closeOverlay(), 3000);
-  } catch (e) {
-    openTypeOnly(`The list didn’t send: ${e.message}.`, text);
-  } finally {
-    $('#rec-cancel').disabled = false;
-  }
+// Open Messages with the list written, to the number saved on the Urgent tab (if there
+// isn't one she picks who to send it to). The words stay on screen until Messages opens,
+// because some phones only allow opening it straight from a tap on send.
+function sendList(text) {
+  if (!splitList(text).length) return openTypeOnly('Type the list first.');
+  openTypeOnly('Messages didn’t open? Tap send again.', text);
+  $('#rec-text').blur();
+  const number = normalizeIsraeliNumber(localStorage.getItem('smsNumber')) ?? '';
+  const href = smsLink(number, listMessage(text));
+  window.lastSmsLink = href; // handy for testing
+  window.location.href = href;
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && mode === 'list' && review) closeOverlay(); // Messages opened
+});
 
 // No recording possible: same screen, just a text box.
 function openTypeOnly(message, text = '') {

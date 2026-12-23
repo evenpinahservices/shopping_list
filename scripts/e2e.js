@@ -223,39 +223,38 @@ try {
   await android.unroute('**/api/feedback');
   step('failed upload shows a popup');
 
-  // Voice list: one tap to send; a failure keeps the words for another try
-  const texts = [];
+  // Voice list: one tap turns it into words and opens Messages with the list
   await android.route('**/api/feedback?transcribe=1', (r) => {
     assert.equal(r.request().postDataJSON().kind, 'list');
     return r.fulfill({ json: { text: 'Milk, eggs' } });
   });
-  let failText = true;
-  await android.route('**/api/voice-list', (r) => {
-    texts.push(r.request().postDataJSON().text);
-    return failText ? r.fulfill({ status: 502, json: { error: 'The text was refused' } }) : r.fulfill({ json: { message: 'Shopping list from Simcha:\n- Milk\n- Eggs' } });
-  });
   const recordList = async () => {
+    await android.evaluate(() => (window.lastSmsLink = null));
     await android.click('#view-items [data-voice-list]');
     await android.waitForFunction(() => document.querySelector('#rec-time').textContent === '0:01', null, { timeout: 8000 });
   };
   await recordList();
-  if (shots) await android.screenshot({ path: `${shots}/voice-list.png` });
   await android.click('#rec-cancel');
   await android.locator('#rec-overlay').waitFor({ state: 'hidden' });
-  assert.equal(texts.length, 0, 'cancel sends nothing');
+  assert.equal(await android.evaluate(() => window.lastSmsLink), null, 'cancel opens nothing');
   await recordList();
   await android.click('#rec-send');
-  await android.locator('#rec-msg', { hasText: 'didn’t send' }).waitFor();
-  assert.equal(await android.inputValue('#rec-text'), 'Milk, eggs');
-  failText = false;
-  await android.click('#rec-send');
-  await android.locator('#rec-overlay.sent').waitFor();
+  await android.waitForFunction(() => window.lastSmsLink);
+  const body = (t) => encodeURIComponent(`Shopping list:\n${t}`);
+  assert.equal(await android.evaluate(() => window.lastSmsLink), `sms:+972541234567?body=${body('- Milk\n- Eggs')}`);
   if (shots) await android.screenshot({ path: `${shots}/voice-list-sent.png` });
-  await android.locator('#rec-overlay').waitFor({ state: 'hidden', timeout: 5000 });
-  assert.deepEqual(texts, ['Milk, eggs', 'Milk, eggs']);
+  await android.fill('#rec-text', 'Milk, bread'); // still there to fix and tap again
+  await android.evaluate(() => localStorage.removeItem('smsNumber'));
+  await android.click('#rec-send');
+  assert.equal(await android.evaluate(() => window.lastSmsLink), `sms:?body=${body('- Milk\n- Bread')}`);
+  await android.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.visibilityState;
+  });
+  await android.locator('#rec-overlay').waitFor({ state: 'hidden' });
   await android.unroute('**/api/feedback?transcribe=1');
-  await android.unroute('**/api/voice-list');
-  step('voice list: cancel, failed send keeps words, one-tap send');
+  step('voice list: cancel, opens Messages, retry, closes when Messages opens');
 
   // Add an item straight onto each list
   for (const [view, button, name] of [['items', '#add-item', 'Doritos'], ['shopping', '#add-shopping', 'Salsa'], ['urgent', '#add-urgent', 'Batteries']]) {

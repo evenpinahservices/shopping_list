@@ -28,3 +28,17 @@ export function isIOS(nav = globalThis.navigator) {
 export function smsLink(number, body, ios = isIOS()) {
   return `sms:${number}${ios ? '&' : '?'}body=${encodeURIComponent(body)}`;
 }
+
+// Voice list: "Milk, eggs, and two pitas." -> ['Milk', 'Eggs', 'Two pitas']
+// "and" on its own doesn't split, so "mac and cheese" and "salt and pepper" stay whole.
+export function splitList(text) {
+  return String(text ?? '')
+    .split(/[\n;،]+|,(?!\d)|[.!?]+(?=\s|$)/)
+    .map((s) => s.trim().replace(/^(?:[-•*]\s*|and\s+|וגם\s+)+/i, '').trim())
+    .filter(Boolean)
+    .map((s) => s[0].toUpperCase() + s.slice(1));
+}
+
+export function listMessage(text) {
+  return `Shopping list:\n${splitList(text).map((i) => `- ${i}`).join('\n')}`;
+}

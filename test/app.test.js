@@ -6,7 +6,7 @@ import { listItems, updateItems, addItem, deleteItem, readItemsFile } from '../l
 import { parseItems } from '../lib/parse.js';
 import { guessAisle, AISLES } from '../lib/aisles.js';
 import { homeGroups, shoppingSections, urgentItems } from '../public/lists.js';
-import { normalizeIsraeliNumber, urgentMessage, smsLink } from '../public/sms.js';
+import { normalizeIsraeliNumber, urgentMessage, smsLink, splitList, listMessage } from '../public/sms.js';
 
 process.env.ITEMS_FILE = new URL('./fixture-items.txt', import.meta.url).pathname;
 before(() => useMemoryDb());
@@ -161,4 +161,11 @@ test('SMS link format for iPhone and Android', () => {
   assert.equal(smsLink('+972541234567', body, true), `sms:+972541234567&body=${enc}`);
   assert.equal(smsLink('+972541234567', body, false), `sms:+972541234567?body=${enc}`);
   assert.match(smsLink('+972541234567', urgentMessage([{ name: 'חלב' }]), false), /%D7%97%D7%9C%D7%91/);
+});
+
+test('voice list is split into items', () => {
+  assert.deepEqual(splitList('Milk, eggs, and two pitas. Mac and cheese'), ['Milk', 'Eggs', 'Two pitas', 'Mac and cheese']);
+  assert.deepEqual(splitList('1.5 litres of cola, 1,000 grams rice'), ['1.5 litres of cola', '1,000 grams rice']);
+  assert.deepEqual(splitList('חלב, ביצים\nלחם'), ['חלב', 'ביצים', 'לחם']);
+  assert.equal(listMessage('milk, eggs'), 'Shopping list:\n- Milk\n- Eggs');
 });
