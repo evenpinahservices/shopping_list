@@ -8,6 +8,7 @@ import { endpoint, readBody, send } from '../lib/http.js';
 // Single endpoint:
 //   GET    /api/items            -> { items, aisles }
 //   POST   /api/items            { name, homeGroup, aisle?, yellow?, red? } -> { item }
+//   POST   /api/items            { name, urgentOnly: true } -> { item }  (Urgent tab only, deleted once bought)
 //   PATCH  /api/items            { id | ids, yellow?, red?, bought?, name?, aisle? } -> { items }
 //   DELETE /api/items?id=123     -> { ok }
 // Categories (Simcha's headings):

@@ -4,7 +4,7 @@ A simple, mobile-first shopping list for two phones. Plain HTML/JS frontend, one
 
 - **Items**: Simcha's list in her exact order. A yellow box adds an item to the next shop and a red box marks it urgent.
 - **Shopping**: yellow items grouped by supermarket section, in the order we walk through the shop. Tap an item to strike it through, then **Finish shop** clears the struck-through items.
-- **Urgent**: red items, oldest first. Tap **Bought** when done. You can also send the list by SMS using the phone's own messaging app.
+- **Urgent**: red items, oldest first. Tap **Bought** when done. **+ Add item** here takes just a name: it stays off Items and Shopping, and is deleted once bought. You can also send the list by SMS using the phone's own messaging app.
 
 ## Files
 

@@ -15,6 +15,25 @@ const state = {
   changeSeq: 0, // bumps on every local change, so a stale poll can't overwrite it
 };
 
+// ---------- Screen size ----------
+
+// Keeps pop-ups and the recording screen inside the part of the screen you can see,
+// so their buttons aren't hidden behind the keyboard (iPhones don't shrink the page for it).
+const vv = window.visualViewport;
+function fitScreen() {
+  const zoomed = vv.scale > 1.05; // pinch zoom isn't a keyboard
+  const root = document.documentElement;
+  const height = zoomed ? root.clientHeight : vv.height;
+  root.style.setProperty('--seen-h', `${height}px`);
+  root.style.setProperty('--seen-top', `${zoomed ? 0 : vv.offsetTop}px`);
+  root.classList.toggle('keyboard', root.clientHeight - height > 120);
+}
+if (vv) {
+  vv.addEventListener('resize', fitScreen);
+  vv.addEventListener('scroll', fitScreen);
+  fitScreen();
+}
+
 // ---------- API ----------
 
 async function api(method, body, query = '') {
@@ -181,7 +200,7 @@ function renderUrgent() {
           (it) => `
         <div class="row" data-id="${it.id}">
           <button class="check red" data-unred="1" aria-label="Bought ${esc(it.name)}"><span class="circle"></span></button>
-          <span class="name"><span class="label" dir="auto">${esc(it.name)}</span><span class="sub" dir="auto">${esc(it.homeGroup)}</span></span>
+          <span class="name"><span class="label" dir="auto">${esc(it.name)}</span>${it.urgentOnly ? '' : `<span class="sub" dir="auto">${esc(it.homeGroup)}</span>`}</span>
         </div>`,
         )
         .join('')}</div>`
@@ -261,6 +280,7 @@ document.querySelector('.tabs').addEventListener('click', onTab); // keyboard / 
 $('#search').addEventListener('input', (e) => {
   state.search = e.target.value;
   renderItems();
+  window.scrollTo(0, 0); // the search box stays put when scrolled, so show the first match
 });
 
 $('#edit-toggle').addEventListener('click', () => {
@@ -309,8 +329,9 @@ $('#urgent-list').addEventListener('click', (e) => {
   setTimeout(() => change(Number(b.closest('.row').dataset.id), { red: false }), 250);
 });
 
-// Add something that isn't on the list yet (e.g. Doritos) straight onto the shopping / urgent list.
-// It's saved under a category on Items too, so it can be ticked again next time.
+// Add something that isn't on the list yet (e.g. Doritos).
+// From Shopping it's saved under a category on Items too, so it can be ticked again next time.
+// From Urgent it's just a name: it lives only on the Urgent tab and is gone once bought.
 // Starts on Simcha's “One off” category if there is one.
 const firstGroup = () => {
   const names = homeGroups(state.items).map((g) => g.name);
@@ -318,7 +339,7 @@ const firstGroup = () => {
 };
 $('#add-item').addEventListener('click', () => openDialog(null, firstGroup()));
 $('#add-shopping').addEventListener('click', () => openDialog(null, firstGroup(), { yellow: true }));
-$('#add-urgent').addEventListener('click', () => openDialog(null, firstGroup(), { red: true }));
+$('#add-urgent').addEventListener('click', () => openDialog(null, '', { urgentOnly: true }));
 
 // SMS
 $('#sms-number').value = localStorage.getItem('smsNumber') || '';
@@ -340,14 +361,14 @@ $('#sms-form').addEventListener('submit', (e) => {
 
 const dlg = $('#item-dialog');
 let editing = null; // item being edited, or null when adding
-let addTo = {}; // { yellow: true } or { red: true } when adding from the Shopping / Urgent tab
+let addTo = {}; // { yellow: true } or { urgentOnly: true } when adding from the Shopping / Urgent tab
 
 function openDialog(item, group = '', list = {}) {
   editing = item;
   addTo = list;
   $('#item-dialog-title').textContent = item
     ? 'Edit item'
-    : list.yellow ? 'Add to shopping list' : list.red ? 'Add to urgent' : group === '' ? 'New category' : 'Add item';
+    : list.yellow ? 'Add to shopping list' : list.urgentOnly ? 'Add to urgent' : group === '' ? 'New category' : 'Add item';
   if (item) group = item.homeGroup;
   $('#f-name').value = item?.name ?? '';
   $('#f-aisle').innerHTML =
@@ -358,10 +379,11 @@ function openDialog(item, group = '', list = {}) {
     groups.map((g) => `<option ${g === group ? 'selected' : ''}>${esc(g)}</option>`).join('') +
     `<option value="__new" ${group === '' ? 'selected' : ''}>New category…</option>`;
   $('#f-newgroup').value = '';
-  $('#f-newgroup-wrap').hidden = $('#f-group').value !== '__new';
+  $('#f-group-wrap').hidden = $('#f-aisle-wrap').hidden = !!list.urgentOnly;
+  $('#f-newgroup-wrap').hidden = !!list.urgentOnly || $('#f-group').value !== '__new';
   $('#f-delete').hidden = !item;
   dlg.showModal();
-  if (group === '' && !item) $('#f-newgroup').focus();
+  if (group === '' && !item && !list.urgentOnly) $('#f-newgroup').focus();
   else if (!item) $('#f-name').focus();
 }
 
@@ -374,6 +396,15 @@ $('#item-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $('#f-name').value.trim();
   if (!name) return;
+  if (addTo.urgentOnly) {
+    dlg.close();
+    state.changeSeq++;
+    await send(async () => {
+      merge([(await api('POST', { name, urgentOnly: true })).item]);
+      toast(`Added “${name}” to urgent`);
+    });
+    return;
+  }
   const aisle = $('#f-aisle').value;
   const homeGroup = $('#f-group').value === '__new' ? $('#f-newgroup').value.trim() : $('#f-group').value;
   if (!homeGroup) return $('#f-newgroup').focus();

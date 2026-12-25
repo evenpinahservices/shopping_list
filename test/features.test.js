@@ -1,10 +1,11 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { useMemoryDb } from '../lib/db.js';
-import { listItems, renameGroup, moveGroup, deleteGroup, moveItemToGroup, addItem, deleteItem } from '../lib/store.js';
+import { listItems, renameGroup, moveGroup, deleteGroup, moveItemToGroup, addItem, deleteItem, updateItems } from '../lib/store.js';
 import { addFeedback, listFeedback, getAudio, deleteFeedback, transcribeAudio, setFeedbackStatus, transcribeOnly, describeDevice } from '../lib/feedback.js';
+import { AISLES } from '../lib/aisles.js';
 import { checkPasscode } from '../lib/http.js';
-import { homeGroups } from '../public/lists.js';
+import { homeGroups, shoppingSections, urgentItems } from '../public/lists.js';
 
 process.env.ITEMS_FILE = new URL('./fixture-items.txt', import.meta.url).pathname;
 before(() => useMemoryDb());
@@ -66,6 +67,26 @@ test('add a new item straight onto the shopping or urgent list', async () => {
   await assert.rejects(addItem({ name: 'X', homeGroup: 'House', red: 'yes' }), /true or false/);
 
   for (const it of [doritos, nappies, plain]) await deleteItem(it.id);
+});
+
+test('an item typed on Urgent stays only on Urgent, and is gone once bought', async () => {
+  const before = await groupNames();
+  const it = await addItem({ name: 'Birthday candles', urgentOnly: true });
+  assert.equal(it.urgentOnly, true);
+  const items = await listItems();
+  assert.deepEqual(urgentItems(items).map((i) => i.name), ['Birthday candles']);
+  assert.deepEqual(await groupNames(), before, 'no category on Items');
+  assert.ok(!homeGroups(items).some((g) => g.items.some((i) => i.id === it.id)));
+  assert.ok(!shoppingSections(items, AISLES).some((s) => s.items.some((i) => i.id === it.id)));
+
+  await moveGroup(before[1], 'up'); // category changes leave it alone
+  await moveGroup(before[1], 'down');
+  assert.deepEqual(await groupNames(), before);
+  const milk = items.find((i) => i.name === 'Milk');
+  await updateItems([it.id, milk.id], { red: false });
+  const after = await listItems();
+  assert.ok(!after.some((i) => i.id === it.id), 'deleted once bought');
+  assert.ok(after.some((i) => i.id === milk.id), 'normal items are kept');
 });
 
 test('feedback: voice note is stored and transcribed', async () => {

@@ -260,12 +260,58 @@ try {
   for (const [view, button, name] of [['items', '#add-item', 'Doritos'], ['shopping', '#add-shopping', 'Salsa'], ['urgent', '#add-urgent', 'Batteries']]) {
     await android.click(`.tabs [data-view=${view}]`);
     await android.click(button);
+    assert.equal(await android.locator('#f-group').isVisible(), view !== 'urgent', 'Urgent only asks for a name');
+    assert.equal(await android.locator('#f-aisle').isVisible(), view !== 'urgent');
     await android.fill('#f-name', name);
     await android.click('#item-form button[type=submit]');
     await android.locator(`#view-${view} .label`, { hasText: name }).waitFor();
     if (shots) await android.screenshot({ path: `${shots}/add-${view}.png` });
   }
   step('add a new item from Items, Shopping and Urgent');
+
+  // Urgent add-ons stay off Items and Shopping
+  assert.equal(await android.locator('#items-list .label', { hasText: 'Batteries' }).count(), 0);
+  assert.equal(await android.locator('#shopping-list .label', { hasText: 'Batteries' }).count(), 0);
+  await android.locator('#urgent-list .row', { hasText: 'Batteries' }).locator('[data-unred]').click();
+  await android.locator('#urgent-list .row', { hasText: 'Batteries' }).waitFor({ state: 'detached' });
+  step('urgent add-on is only on Urgent and disappears once bought');
+
+  // iPhone 6s in Safari, normal and with Display Zoom on
+  for (const [width, height] of [[375, 553], [320, 454]]) {
+    const small = await (await browser.newContext({ ...devices['iPhone SE'], viewport: { width, height } })).newPage();
+    small.on('pageerror', (e) => { throw e; });
+    await small.goto(URL);
+    await small.fill('#passcode', 'test-pass');
+    await small.click('#lock-form button');
+    await small.locator('#items-list .row').first().waitFor();
+    const fits = async (what) => {
+      const w = await small.evaluate(() => Math.max(document.documentElement.scrollWidth, window.innerWidth));
+      assert.equal(w, width, `${what} is wider than the screen`);
+    };
+    const inView = (sel) => small.evaluate((q) => {
+      const r = document.querySelector(q).getBoundingClientRect();
+      return r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
+    }, sel);
+    await small.click('#edit-toggle');
+    await fits('Items');
+    await small.evaluate(() => window.scrollTo(0, 600));
+    assert.ok(await inView('#search'), 'search stays at the top while scrolling');
+    await small.fill('#search', 'milk');
+    await small.waitForFunction(() => window.scrollY === 0);
+    for (const view of ['shopping', 'urgent']) {
+      await small.click(`.tabs [data-view=${view}]`);
+      await fits(view);
+    }
+    const tiny = await small.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox]), select, textarea')]
+      .filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.id));
+    assert.deepEqual(tiny, [], 'boxes under 16px make an iPhone zoom in');
+    await small.click('#fab-record');
+    await small.locator('#rec-stop:enabled').waitFor();
+    assert.ok((await inView('#rec-cancel')) && (await inView('#rec-stop')), 'recording buttons are on screen');
+    await small.click('#rec-cancel');
+    await small.context().close();
+  }
+  step('iPhone 6s: nothing off the side, search frozen, buttons on screen');
 
   console.log('\nAll end-to-end checks passed.');
 } finally {

@@ -1,8 +1,9 @@
 // Pure list logic shared by the app and the tests.
 
 // Item List: Simcha's groups in file order. Never re-sorted by ticks.
+// Items typed on the Urgent tab (urgentOnly) aren't part of it.
 export function homeGroups(items) {
-  const sorted = [...items].sort((a, b) => a.homeOrder - b.homeOrder || a.id - b.id);
+  const sorted = items.filter((i) => !i.urgentOnly).sort((a, b) => a.homeOrder - b.homeOrder || a.id - b.id);
   const groups = [];
   for (const it of sorted) {
     let g = groups[groups.length - 1];

@@ -22,6 +22,7 @@ html, body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   letter-spacing: -0.01em;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
   touch-action: manipulation; /* no double-tap-zoom delay on taps */
 }
 [hidden] { display: none !important; }
@@ -32,12 +33,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* ---------- Header ---------- */
 .view { animation: view-in 0.14s ease-out; padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 96px); }
-.bar {
+.top, .view > .bar {
   position: sticky; top: 0; z-index: 3;
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
-  padding: calc(14px + env(safe-area-inset-top)) 20px 8px;
   background: rgba(255, 255, 255, 0.94);
   -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px);
+}
+.bar {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+  padding: calc(14px + env(safe-area-inset-top)) 20px 8px;
 }
 h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin: 0; line-height: 1.15; }
 .link { color: var(--yellow-text); font-size: 17px; min-height: 44px; padding: 0 4px; }
@@ -48,8 +51,9 @@ h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin: 0; line
 .search-wrap { position: relative; padding: 4px 16px 6px; }
 .search-icon { position: absolute; left: 26px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%);
   fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; pointer-events: none; }
+/* Never below 16px: iPhones zoom the whole page in when a smaller box is tapped, and stay zoomed. */
 input, select {
-  font: inherit; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px;
+  font: inherit; font-size: 17px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px;
   background: var(--fill); color: var(--text); -webkit-appearance: none; appearance: none;
 }
 #search { padding-left: 36px; }
@@ -137,7 +141,7 @@ input:focus, select:focus { outline: none; box-shadow: 0 0 0 2px rgba(245, 180, 
 #toast.error { background: var(--red); }
 
 /* ---------- Passcode ---------- */
-#lock { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+#lock { min-height: var(--seen-h, 100vh); display: grid; place-items: center; padding: 24px; }
 #lock-form { width: 100%; max-width: 340px; display: grid; gap: 10px; }
 #lock-form h1 { margin-bottom: 12px; }
 #lock-form label { color: var(--muted); font-size: 15px; }
@@ -146,16 +150,21 @@ input:focus, select:focus { outline: none; box-shadow: 0 0 0 2px rgba(245, 180, 
 dialog {
   border: 0; border-radius: 14px; padding: 18px 20px 12px; width: min(92vw, 420px);
   background: #fff; color: var(--text); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.18);
+  /* Centred in the part of the screen above the keyboard; scrolls inside if it's still too tall. */
+  position: fixed; bottom: auto; margin: 0 auto; transform: translateY(-50%);
+  top: calc(var(--seen-top, 0px) + var(--seen-h, 100vh) / 2);
+  max-height: calc(var(--seen-h, 100vh) - 16px); overflow-y: auto; -webkit-overflow-scrolling: touch;
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
 dialog h2 { margin: 0 0 14px; font-size: 20px; font-weight: 700; }
 dialog label { display: grid; gap: 6px; margin-bottom: 14px; font-size: 15px; color: var(--muted); }
 dialog label input, dialog label select { color: var(--text); }
-.dialog-actions { display: flex; gap: 14px; align-items: center; }
+.dialog-actions { display: flex; gap: 14px; align-items: center; position: sticky; bottom: -12px; margin-bottom: -12px; padding-bottom: 12px; background: #fff; }
 .spacer { flex: 1; }
 
 /* ---------- Header actions ---------- */
-.bar-actions { display: flex; gap: 14px; align-items: center; }
+.bar-actions { display: flex; gap: 14px; align-items: center; min-width: 0; }
+.bar-actions .muted { text-align: end; }
 .bar-actions .link { white-space: nowrap; }
 
 /* ---------- Feedback sheet (typed notes + history) ---------- */
@@ -192,7 +201,7 @@ body[data-view="shopping"] .fab { bottom: calc(var(--tab-h) + env(safe-area-inse
 
 /* ---------- Live recording overlay ---------- */
 .rec-overlay {
-  position: fixed; inset: 0; z-index: 20;
+  position: fixed; left: 0; right: 0; top: var(--seen-top, 0px); height: var(--seen-h, 100%); z-index: 20;
   display: flex; flex-direction: column; justify-content: space-between;
   padding: calc(48px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom));
   background: rgba(255, 252, 240, 0.86);
@@ -200,7 +209,7 @@ body[data-view="shopping"] .fab { bottom: calc(var(--tab-h) + env(safe-area-inse
   animation: fade-in 0.2s ease-out;
 }
 @keyframes fade-in { from { opacity: 0; } }
-.rec-stage { display: grid; justify-items: center; gap: 18px; margin: auto 0; }
+.rec-stage { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 18px; margin: auto 0; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 .rec-orb { position: relative; width: 210px; height: 210px; display: grid; place-items: center; --level: 0; }
 .ring {
   position: absolute; inset: 0; border-radius: 50%; background: var(--yellow);
@@ -225,7 +234,7 @@ body[data-view="shopping"] .fab { bottom: calc(var(--tab-h) + env(safe-area-inse
 .rec-wave { display: flex; align-items: center; gap: 3px; height: 48px; }
 .rec-wave i { display: block; width: 4px; height: 4px; border-radius: 2px; background: var(--yellow-text); opacity: 0.85; transition: height 0.06s linear; }
 .rec-msg { white-space: pre-line; max-height: 50vh; overflow: hidden; color: var(--muted); margin: 0; text-align: center; min-height: 1.3em; }
-.rec-controls { display: flex; justify-content: space-between; align-items: center; padding: 0 12px; }
+.rec-controls { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 12px; }
 .rec-round { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; }
 .rec-round svg { width: 28px; height: 28px; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rec-round.cancel { background: rgba(118, 118, 128, 0.14); }
@@ -267,3 +276,22 @@ body[data-view="shopping"] .fab { bottom: calc(var(--tab-h) + env(safe-area-inse
 .move-row { display: flex; gap: 10px; margin-bottom: 16px; }
 .move-row .btn { flex: 1; background: var(--fill); }
 .move-row .btn:disabled { opacity: 0.4; }
+
+/* ---------- Small phones (iPhone 6s, SE, or Display Zoom) ---------- */
+@media (max-width: 360px) {
+  .bar { padding-left: 14px; padding-right: 14px; gap: 8px; }
+  .bar-actions { gap: 8px; }
+  .bar .link { font-size: 15px; }
+  h1 { font-size: 25px; }
+}
+@media (max-height: 600px) {
+  .rec-overlay { padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .rec-stage { gap: 10px; }
+  .rec-orb { width: 150px; height: 150px; }
+  .orb-core { width: 80px; height: 80px; }
+  .rec-review textarea { min-height: 5em; }
+}
+/* Typing on the recording screen: only the words and the buttons, so Send stays in view. */
+.keyboard .rec-overlay { padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 8px; }
+.keyboard .rec-overlay.review .rec-orb, .keyboard .rec-overlay.review .rec-time { display: none; }
+.keyboard .rec-review textarea { min-height: 3.5em; }

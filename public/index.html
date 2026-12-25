@@ -29,6 +29,7 @@
   <main id="app" hidden>
     <!-- Screen 1: Items -->
     <section id="view-items" class="view">
+      <div class="top">
       <header class="bar">
         <h1>Items</h1>
         <div class="bar-actions">
@@ -40,6 +41,7 @@
       <div class="search-wrap">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg>
         <input id="search" type="search" placeholder="Search" dir="auto" autocomplete="off" />
+      </div>
       </div>
       <div class="legend" aria-hidden="true"><span>Shop</span><span>Urgent</span></div>
       <div id="items-list"></div>
@@ -93,7 +95,7 @@
         <select id="f-group"></select>
       </label>
       <label id="f-newgroup-wrap" hidden>New category name <input id="f-newgroup" dir="auto" maxlength="100" /></label>
-      <label>Supermarket section <select id="f-aisle"></select></label>
+      <label id="f-aisle-wrap">Supermarket section <select id="f-aisle"></select></label>
       <div class="dialog-actions">
         <button type="button" id="f-delete" class="link danger">Delete</button>
         <span class="spacer"></span>
